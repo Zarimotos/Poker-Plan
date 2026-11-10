@@ -60,4 +60,27 @@ app.MapPost("/sessions", async (
     });
 });
 
+app.MapGet("/sessions/{id}", async (
+    Guid id,
+    AppDbContext db,
+    CancellationToken cancellationToken) =>
+{
+    var session = await db.Sessions
+        .AsNoTracking()
+        .FirstOrDefaultAsync(session => session.Id == id, cancellationToken);
+
+    if (session is null)
+    {
+        return Results.NotFound();
+    }
+
+    return Results.Ok(new
+    {
+        session.Id,
+        session.Name,
+        session.HostName,
+        session.CreatedAt
+    });
+});
+
 app.Run();
