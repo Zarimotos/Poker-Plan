@@ -53,3 +53,6 @@ venv/
 # Local IDE / testing artifacts
 playwright-report/
 test-results/
+
+# Local backend task checklist
+/backend/task.md
