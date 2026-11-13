@@ -84,3 +84,7 @@ app.MapGet("/sessions/{id}", async (
 });
 
 app.Run();
+
+public partial class Program
+{
+}
