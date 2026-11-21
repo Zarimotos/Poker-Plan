@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using PlanningPoker.Api.Data;
 using PlanningPoker.Api.Contracts;
 using PlanningPoker.Api.Models;
+using Microsoft.AspNetCore.Identity;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -11,6 +12,7 @@ var connectionString =
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString));
+builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 
 var app = builder.Build();
 
@@ -82,6 +84,54 @@ app.MapGet("/sessions/{id}", async (
         session.CreatedAt
     });
 });
+
+app.MapPost("/auth/register", async (
+    RegisterRequest request,
+    AppDbContext db,
+    IPasswordHasher<User> passwordHasher,
+    CancellationToken cancellationToken) =>
+    {
+        if (string.IsNullOrWhiteSpace(request.DisplayName)
+            || string.IsNullOrWhiteSpace(request.Email)
+            || string.IsNullOrWhiteSpace(request.Password))
+        {
+            return Results.BadRequest(new
+            {
+                message = "Имя, почта и пароль не должны быть пустыми"
+            });
+        }
+
+        var email = request.Email
+            .Trim()
+            .ToLowerInvariant();
+
+        if (await db.Users.AnyAsync(user => user.Email == email, cancellationToken))
+        {
+            return Results.Conflict(new
+            {
+                message = "Пользователь уже был зарегистрирован"
+            });
+        }
+
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            DisplayName = request.DisplayName.Trim(),
+            Email = email,
+            PasswordHash = string.Empty
+        };
+
+        user.PasswordHash = passwordHasher.HashPassword(user, request.Password);
+        db.Users.Add(user);
+        await db.SaveChangesAsync(cancellationToken);
+        return Results.Ok(new
+        {
+            user.Id,
+            user.DisplayName,
+            user.Email,
+        });
+    }
+);
 
 app.Run();
 
