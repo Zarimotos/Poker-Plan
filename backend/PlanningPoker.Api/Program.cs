@@ -6,6 +6,7 @@ using PlanningPoker.Api.Features.Auth;
 using PlanningPoker.Api.Features.Sessions;
 using PlanningPoker.Api.Infrastructure;
 using PlanningPoker.Api.Models;
+using PlanningPoker.Api.Features.Import;
 
 var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
@@ -15,6 +16,10 @@ builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddAuthentication(BearerTokenDefaults.AuthenticationScheme).AddBearerToken();
 builder.Services.AddAuthorization();
 builder.Services.AddScoped<SessionAccess>();
+builder.Services.AddOptions<CsvOptions>().BindConfiguration("Csv")
+    .Validate(options => options.MaxBytes > 0 && options.MaxTasks > 0).ValidateOnStart();
+builder.Services.AddSingleton<CsvParser>();
+builder.Services.AddSingleton<CsvValidator>();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -36,7 +41,7 @@ app.MapGet("/health/db", async (AppDbContext db, CancellationToken ct) =>
 foreach (var prefix in new[] { "", "/api/v1" })
 {
     app.MapGroup(prefix + "/auth").MapAuthEndpoints();
-    app.MapGroup(prefix + "/sessions").RequireAuthorization().MapSessionEndpoints();
+    app.MapGroup(prefix + "/sessions").RequireAuthorization().MapSessionEndpoints().MapImportEndpoints();
 }
 app.Run();
 public partial class Program { }

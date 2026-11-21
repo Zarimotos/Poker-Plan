@@ -12,10 +12,23 @@ public class AppDbContext : DbContext
 
     public DbSet<PokerSession> Sessions => Set<PokerSession>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<SessionTask> Tasks => Set<SessionTask>();
+    public DbSet<CsvImport> CsvImports => Set<CsvImport>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<SessionTask>().HasOne<PokerSession>().WithMany()
+            .HasForeignKey(task => task.SessionId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<SessionTask>().HasIndex(task => new { task.SessionId, task.ExternalId }).IsUnique();
+        modelBuilder.Entity<SessionTask>().HasIndex(task => new { task.SessionId, task.Position }).IsUnique();
+        modelBuilder.Entity<SessionTask>().Property(task => task.AttributesJson).HasColumnType("jsonb");
+        modelBuilder.Entity<SessionTask>().Property(task => task.SourceValuesJson).HasColumnType("jsonb");
+        modelBuilder.Entity<CsvImport>().HasKey(import => import.SessionId);
+        modelBuilder.Entity<CsvImport>().HasOne<PokerSession>().WithOne()
+            .HasForeignKey<CsvImport>(import => import.SessionId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<CsvImport>().Property(import => import.DocumentJson).HasColumnType("jsonb");
+        modelBuilder.Entity<CsvImport>().Property(import => import.MappingJson).HasColumnType("jsonb");
         modelBuilder.Entity<PokerSession>().HasOne<User>().WithMany()
             .HasForeignKey(session => session.OwnerId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<PokerSession>().Property(session => session.Status).HasConversion<string>();

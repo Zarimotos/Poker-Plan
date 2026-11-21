@@ -22,6 +22,33 @@ namespace PlanningPoker.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("PlanningPoker.Api.Models.CsvImport", b =>
+                {
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Confirmed")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("DocumentJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("MappingJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<Guid>("PreviewId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("SessionId");
+
+                    b.ToTable("CsvImports");
+                });
+
             modelBuilder.Entity("PlanningPoker.Api.Models.PokerSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -56,6 +83,70 @@ namespace PlanningPoker.Api.Migrations
                     b.ToTable("Sessions");
                 });
 
+            modelBuilder.Entity("PlanningPoker.Api.Models.SessionTask", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AttributesJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<decimal?>("FinalStoryPoints")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Priority")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SourceValuesJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.PrimitiveCollection<string[]>("Tags")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("YoutrackUrl")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SessionId", "ExternalId")
+                        .IsUnique();
+
+                    b.HasIndex("SessionId", "Position")
+                        .IsUnique();
+
+                    b.ToTable("Tasks");
+                });
+
             modelBuilder.Entity("PlanningPoker.Api.Models.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -82,12 +173,30 @@ namespace PlanningPoker.Api.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("PlanningPoker.Api.Models.CsvImport", b =>
+                {
+                    b.HasOne("PlanningPoker.Api.Models.PokerSession", null)
+                        .WithOne()
+                        .HasForeignKey("PlanningPoker.Api.Models.CsvImport", "SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("PlanningPoker.Api.Models.PokerSession", b =>
                 {
                     b.HasOne("PlanningPoker.Api.Models.User", null)
                         .WithMany()
                         .HasForeignKey("OwnerId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("PlanningPoker.Api.Models.SessionTask", b =>
+                {
+                    b.HasOne("PlanningPoker.Api.Models.PokerSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }
