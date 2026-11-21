@@ -1,140 +1,42 @@
+﻿using Microsoft.AspNetCore.Authentication.BearerToken;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using PlanningPoker.Api.Data;
-using PlanningPoker.Api.Contracts;
+using PlanningPoker.Api.Features.Auth;
+using PlanningPoker.Api.Features.Sessions;
+using PlanningPoker.Api.Infrastructure;
 using PlanningPoker.Api.Models;
-using Microsoft.AspNetCore.Identity;
 
 var builder = WebApplication.CreateBuilder(args);
-
-var connectionString =
-    builder.Configuration.GetConnectionString("DefaultConnection")
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Строка подключения не задана.");
-
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(connectionString));
+builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
-
+builder.Services.AddAuthentication(BearerTokenDefaults.AuthenticationScheme).AddBearerToken();
+builder.Services.AddAuthorization();
+builder.Services.AddScoped<SessionAccess>();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+builder.Services.AddProblemDetails();
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 var app = builder.Build();
-
-app.MapGet("/", () => "Hello World!");
+app.UseExceptionHandler();
+app.UseStatusCodePages(async context =>
+{
+    var response = context.HttpContext.Response;
+    await response.WriteAsJsonAsync(new ApiError($"HTTP_{response.StatusCode}",
+        response.StatusCode switch { 401 => "Необходим вход.", 403 => "Доступ запрещён.",
+            404 => "Ресурс не найден.", _ => "Не удалось выполнить запрос." }));
+});
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapGet("/health", () => "Healthy!");
-
-app.MapGet("/health/db", async (AppDbContext db) =>
+app.MapGet("/health/db", async (AppDbContext db, CancellationToken ct) =>
+    await db.Database.CanConnectAsync(ct) ? Results.Ok("Database connected") : Results.StatusCode(503));
+foreach (var prefix in new[] { "", "/api/v1" })
 {
-    var connected = await db.Database.CanConnectAsync();
-
-    return connected
-        ? Results.Ok("Database connected")
-        : Results.StatusCode(503);
-});
-
-app.MapPost("/sessions", async (
-    CreateSessionRequest request,
-    AppDbContext db,
-    CancellationToken cancellationToken) =>
-{
-    if (string.IsNullOrWhiteSpace(request.Name) ||
-        string.IsNullOrWhiteSpace(request.HostName))
-    {
-        return Results.BadRequest(new
-        {
-            message = "Название сессии и имя ведущего обязательны."
-        });
-    }
-
-    var session = new PokerSession
-    {
-        Id = Guid.NewGuid(),
-        Name = request.Name.Trim(),
-        HostName = request.HostName.Trim(),
-        CreatedAt = DateTimeOffset.UtcNow
-    };
-
-    db.Sessions.Add(session);
-    await db.SaveChangesAsync(cancellationToken);
-
-    return Results.Created($"/sessions/{session.Id}", new
-    {
-        session.Id,
-        session.Name,
-        session.HostName,
-        session.CreatedAt
-    });
-});
-
-app.MapGet("/sessions/{id}", async (
-    Guid id,
-    AppDbContext db,
-    CancellationToken cancellationToken) =>
-{
-    var session = await db.Sessions
-        .AsNoTracking()
-        .FirstOrDefaultAsync(session => session.Id == id, cancellationToken);
-
-    if (session is null)
-    {
-        return Results.NotFound();
-    }
-
-    return Results.Ok(new
-    {
-        session.Id,
-        session.Name,
-        session.HostName,
-        session.CreatedAt
-    });
-});
-
-app.MapPost("/auth/register", async (
-    RegisterRequest request,
-    AppDbContext db,
-    IPasswordHasher<User> passwordHasher,
-    CancellationToken cancellationToken) =>
-    {
-        if (string.IsNullOrWhiteSpace(request.DisplayName)
-            || string.IsNullOrWhiteSpace(request.Email)
-            || string.IsNullOrWhiteSpace(request.Password))
-        {
-            return Results.BadRequest(new
-            {
-                message = "Имя, почта и пароль не должны быть пустыми"
-            });
-        }
-
-        var email = request.Email
-            .Trim()
-            .ToLowerInvariant();
-
-        if (await db.Users.AnyAsync(user => user.Email == email, cancellationToken))
-        {
-            return Results.Conflict(new
-            {
-                message = "Пользователь уже был зарегистрирован"
-            });
-        }
-
-        var user = new User
-        {
-            Id = Guid.NewGuid(),
-            DisplayName = request.DisplayName.Trim(),
-            Email = email,
-            PasswordHash = string.Empty
-        };
-
-        user.PasswordHash = passwordHasher.HashPassword(user, request.Password);
-        db.Users.Add(user);
-        await db.SaveChangesAsync(cancellationToken);
-        return Results.Ok(new
-        {
-            user.Id,
-            user.DisplayName,
-            user.Email,
-        });
-    }
-);
-
-app.Run();
-
-public partial class Program
-{
+    app.MapGroup(prefix + "/auth").MapAuthEndpoints();
+    app.MapGroup(prefix + "/sessions").RequireAuthorization().MapSessionEndpoints();
 }
+app.Run();
+public partial class Program { }

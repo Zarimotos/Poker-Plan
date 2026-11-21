@@ -16,6 +16,9 @@ public class AppDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<PokerSession>().HasOne<User>().WithMany()
+            .HasForeignKey(session => session.OwnerId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<PokerSession>().Property(session => session.Status).HasConversion<string>();
         modelBuilder.Entity<User>()
             .HasIndex(user => user.Email)
             .IsUnique();
