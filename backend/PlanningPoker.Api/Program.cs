@@ -7,6 +7,7 @@ using PlanningPoker.Api.Features.Sessions;
 using PlanningPoker.Api.Infrastructure;
 using PlanningPoker.Api.Models;
 using PlanningPoker.Api.Features.Import;
+using PlanningPoker.Api.Features.Estimation;
 
 var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
@@ -41,7 +42,8 @@ app.MapGet("/health/db", async (AppDbContext db, CancellationToken ct) =>
 foreach (var prefix in new[] { "", "/api/v1" })
 {
     app.MapGroup(prefix + "/auth").MapAuthEndpoints();
-    app.MapGroup(prefix + "/sessions").RequireAuthorization().MapSessionEndpoints().MapImportEndpoints();
+    app.MapGroup(prefix + "/sessions").RequireAuthorization()
+        .MapSessionEndpoints().MapImportEndpoints().MapEstimationEndpoints();
 }
 app.Run();
 public partial class Program { }
