@@ -32,6 +32,9 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<PokerSession>().HasOne<User>().WithMany()
             .HasForeignKey(session => session.OwnerId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<PokerSession>().Property(session => session.Status).HasConversion<string>();
+        modelBuilder.Entity<PokerSession>().Property(session => session.CreationKey).HasMaxLength(128);
+        modelBuilder.Entity<PokerSession>().HasIndex(session => new { session.OwnerId, session.CreationKey })
+            .IsUnique().HasDatabaseName("UX_Sessions_Owner_CreationKey");
         modelBuilder.Entity<User>()
             .HasIndex(user => user.Email)
             .IsUnique();

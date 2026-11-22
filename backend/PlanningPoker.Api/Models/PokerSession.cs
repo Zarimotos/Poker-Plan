@@ -8,6 +8,8 @@ public class PokerSession
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public Guid? OwnerId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? CreationKey { get; set; }
     public SessionStatus Status { get; set; } = SessionStatus.CREATED;
 }
 

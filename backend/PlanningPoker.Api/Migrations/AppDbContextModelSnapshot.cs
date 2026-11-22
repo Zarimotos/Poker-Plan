@@ -58,6 +58,10 @@ namespace PlanningPoker.Api.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("CreationKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
                     b.Property<string>("HostName")
                         .IsRequired()
                         .HasColumnType("text");
@@ -78,7 +82,9 @@ namespace PlanningPoker.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OwnerId");
+                    b.HasIndex("OwnerId", "CreationKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Sessions_Owner_CreationKey");
 
                     b.ToTable("Sessions");
                 });
