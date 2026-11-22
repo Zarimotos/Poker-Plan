@@ -18,7 +18,7 @@ public sealed class CsvParser(IOptions<CsvOptions> options)
         try
         {
             var text = new UTF8Encoding(false, true).GetString(buffer.ToArray()).TrimStart('\uFEFF');
-            return Parse(text);
+            return Parse(text, ct);
         }
         catch (DecoderFallbackException)
         {
@@ -26,7 +26,7 @@ public sealed class CsvParser(IOptions<CsvOptions> options)
         }
     }
 
-    public CsvDocument Parse(string text)
+    public CsvDocument Parse(string text, CancellationToken ct = default)
     {
         if (text.Contains('\0'))
             throw new ApiException(400, "FILE_INVALID_FORMAT", "CSV содержит недопустимый нулевой символ.");
@@ -43,6 +43,7 @@ public sealed class CsvParser(IOptions<CsvOptions> options)
             var rows = new List<CsvRow>();
             while (!parser.EndOfData)
             {
+                ct.ThrowIfCancellationRequested();
                 var line = checked((int)parser.LineNumber);
                 while (line <= lines.Length && string.IsNullOrWhiteSpace(lines[line - 1]))
                     line++;

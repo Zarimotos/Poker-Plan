@@ -5,7 +5,7 @@ public record CsvDocument(string[] Headers, List<CsvRow> Rows);
 public record ColumnMapping(int ColumnIndex, string Role, string? AttributeName = null);
 public record MappingRequest(Guid PreviewId, List<ColumnMapping> Mapping);
 public record ConfirmImportRequest(Guid PreviewId);
-public record RowError(string Field, string Message);
+public record RowError(string Field, string Message, string? SourceColumn = null, int? ColumnIndex = null);
 public record PreviewTask(int RowNumber, string ExternalId, string Title, string? Description,
     string? YoutrackUrl, string? Priority, string? Notes, string[] Tags,
     Dictionary<string, string> Attributes, string[] SourceValues, List<RowError> Errors)

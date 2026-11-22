@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Options;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Http.Timeouts;
 
 var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
@@ -27,6 +28,15 @@ builder.Services.AddSingleton<CsvParser>();
 builder.Services.AddSingleton<CsvValidator>();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
+var csvTimeoutSeconds = builder.Configuration.GetValue("Csv:TimeoutSeconds", 30);
+if (csvTimeoutSeconds <= 0) throw new InvalidOperationException("Csv:TimeoutSeconds должен быть положительным.");
+builder.Services.AddRequestTimeouts(options => options.AddPolicy("csv", new RequestTimeoutPolicy
+{
+    Timeout = TimeSpan.FromSeconds(csvTimeoutSeconds),
+    TimeoutStatusCode = StatusCodes.Status504GatewayTimeout,
+    WriteTimeoutResponse = context => context.Response.WriteAsJsonAsync(
+        new ApiError("CSV_TIMEOUT", "Превышено время обработки CSV. Повторите запрос."), CancellationToken.None)
+}));
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
 {
     var origins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
@@ -54,6 +64,7 @@ app.UseAuthentication();
 app.UseCors();
 app.UseRateLimiter();
 app.UseAuthorization();
+app.UseRequestTimeouts();
 app.Use(async (context, next) =>
 {
     if (context.Request.Path.Value?.EndsWith("/csv/preview", StringComparison.OrdinalIgnoreCase) == true

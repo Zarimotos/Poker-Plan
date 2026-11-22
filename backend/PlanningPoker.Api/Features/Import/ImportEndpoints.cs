@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.EntityFrameworkCore;
 using PlanningPoker.Api.Data;
 using PlanningPoker.Api.Features.Sessions;
@@ -12,10 +13,12 @@ public static class ImportEndpoints
 {
     public static RouteGroupBuilder MapImportEndpoints(this RouteGroupBuilder group)
     {
-        group.MapPost("/{sessionId:guid}/csv/preview", Upload);
-        group.MapPut("/{sessionId:guid}/csv/preview", MapColumns);
-        group.MapDelete("/{sessionId:guid}/csv/preview/{previewId:guid}", Cancel);
-        group.MapPost("/{sessionId:guid}/csv/import", Confirm);
+        var csv = group.MapGroup("/{sessionId:guid}/csv");
+        csv.WithRequestTimeout("csv");
+        csv.MapPost("/preview", Upload);
+        csv.MapPut("/preview", MapColumns);
+        csv.MapDelete("/preview/{previewId:guid}", Cancel);
+        csv.MapPost("/import", Confirm);
         return group;
     }
 

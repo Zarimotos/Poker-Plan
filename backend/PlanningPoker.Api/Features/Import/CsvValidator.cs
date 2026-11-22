@@ -24,16 +24,21 @@ public sealed class CsvValidator
             }
             var id = Get("TASK_ID") ?? "";
             var title = Get("TITLE") ?? "";
-            if (id.Length is 0 or > 200) errors.Add(new("externalId", "ID должен содержать от 1 до 200 символов."));
-            else if (!ids.Add(id)) errors.Add(new("externalId", "Повторный ID задачи в файле."));
-            if (title.Length is 0 or > 500) errors.Add(new("title", "Заголовок должен содержать от 1 до 500 символов."));
+            void AddFieldError(string role, string field, string message)
+            {
+                var index = mapping!.Single(column => column.Role == role).ColumnIndex;
+                errors.Add(new(field, message, document.Headers[index], index));
+            }
+            if (id.Length is 0 or > 200) AddFieldError("TASK_ID", "externalId", "ID должен содержать от 1 до 200 символов.");
+            else if (!ids.Add(id)) AddFieldError("TASK_ID", "externalId", "Повторный ID задачи в файле.");
+            if (title.Length is 0 or > 500) AddFieldError("TITLE", "title", "Заголовок должен содержать от 1 до 500 символов.");
             var description = Get("DESCRIPTION");
             var notes = Get("NOTES");
-            if (description?.Length > 10000) errors.Add(new("description", "Описание превышает 10000 символов."));
-            if (notes?.Length > 10000) errors.Add(new("notes", "Примечание превышает 10000 символов."));
+            if (description?.Length > 10000) AddFieldError("DESCRIPTION", "description", "Описание превышает 10000 символов.");
+            if (notes?.Length > 10000) AddFieldError("NOTES", "notes", "Примечание превышает 10000 символов.");
             var url = Get("YOUTRACK_URL");
             if (!string.IsNullOrEmpty(url) && (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
-                || uri.Scheme is not ("http" or "https"))) errors.Add(new("youtrackUrl", "Некорректная HTTP(S)-ссылка."));
+                || uri.Scheme is not ("http" or "https"))) AddFieldError("YOUTRACK_URL", "youtrackUrl", "Некорректная HTTP(S)-ссылка.");
             var attributes = mapping!.Where(column => column.Role == "ATTRIBUTE")
                 .ToDictionary(column => column.AttributeName!, column =>
                     column.ColumnIndex < row.Values.Length ? row.Values[column.ColumnIndex] : "");

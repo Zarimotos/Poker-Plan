@@ -31,6 +31,12 @@ public class CsvFixtureTests
         var preview = validator.Validate(Guid.NewGuid(), document, mapping);
         Assert.Equal(valid, preview.ValidTasks);
         Assert.Equal(invalid, preview.InvalidRows);
+        if (name == "row-errors.csv")
+        {
+            var error = Assert.Single(preview.Tasks[1].Errors);
+            Assert.Equal("Title", error.SourceColumn);
+            Assert.Equal(1, error.ColumnIndex);
+        }
         if (name == "mixed-results.csv")
             Assert.Equal(5, Assert.Single(preview.Tasks, task => !task.IsValid).RowNumber);
     }
