@@ -28,6 +28,10 @@ public sealed class CsvParser(IOptions<CsvOptions> options)
 
     public CsvDocument Parse(string text)
     {
+        if (text.Contains('\0'))
+            throw new ApiException(400, "FILE_INVALID_FORMAT", "CSV содержит недопустимый нулевой символ.");
+        // TextFieldParser skips blank physical lines as part of ReadFields.
+        var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
         using var parser = new TextFieldParser(new StringReader(text));
         parser.SetDelimiters(",");
         parser.HasFieldsEnclosedInQuotes = true;
@@ -40,6 +44,8 @@ public sealed class CsvParser(IOptions<CsvOptions> options)
             while (!parser.EndOfData)
             {
                 var line = checked((int)parser.LineNumber);
+                while (line <= lines.Length && string.IsNullOrWhiteSpace(lines[line - 1]))
+                    line++;
                 var fields = parser.ReadFields();
                 if (fields is not null) rows.Add(new CsvRow(line, fields));
                 if (rows.Count > options.Value.MaxTasks)
