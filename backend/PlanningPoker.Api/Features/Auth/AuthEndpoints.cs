@@ -17,8 +17,8 @@ public static class AuthEndpoints
 {
     public static RouteGroupBuilder MapAuthEndpoints(this RouteGroupBuilder group)
     {
-        group.MapPost("/register", Register);
-        group.MapPost("/login", Login);
+        group.MapPost("/register", Register).RequireRateLimiting("auth");
+        group.MapPost("/login", Login).RequireRateLimiting("auth");
         group.MapGet("/me", async (ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
         {
             var id = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);

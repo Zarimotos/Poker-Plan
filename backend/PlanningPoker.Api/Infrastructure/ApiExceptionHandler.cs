@@ -12,6 +12,7 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
         {
             ApiException error => (error.Status, error.Code, error.Message),
             BadHttpRequestException error => (error.StatusCode, "INVALID_REQUEST", "Проверьте формат запроса."),
+            InvalidDataException => (400, "INVALID_REQUEST", "Некорректные данные формы."),
             DbUpdateConcurrencyException => (409, "CONCURRENT_CHANGE", "Состояние изменилось. Обновите данные."),
             DbUpdateException { InnerException: PostgresException { SqlState: "23505" } } =>
                 (409, "DUPLICATE", "Такая запись уже существует."),

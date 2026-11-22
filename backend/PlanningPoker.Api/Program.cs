@@ -8,6 +8,10 @@ using PlanningPoker.Api.Infrastructure;
 using PlanningPoker.Api.Models;
 using PlanningPoker.Api.Features.Import;
 using PlanningPoker.Api.Features.Estimation;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.Options;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
@@ -23,6 +27,18 @@ builder.Services.AddSingleton<CsvParser>();
 builder.Services.AddSingleton<CsvValidator>();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
+builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
+{
+    var origins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+    if (origins.Length > 0) policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod();
+}));
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+});
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 var app = builder.Build();
@@ -35,7 +51,22 @@ app.UseStatusCodePages(async context =>
             404 => "Ресурс не найден.", _ => "Не удалось выполнить запрос." }));
 });
 app.UseAuthentication();
+app.UseCors();
+app.UseRateLimiter();
 app.UseAuthorization();
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.Value?.EndsWith("/csv/preview", StringComparison.OrdinalIgnoreCase) == true
+        && HttpMethods.IsPost(context.Request.Method))
+    {
+        var limit = (long)context.RequestServices.GetRequiredService<IOptions<CsvOptions>>().Value.MaxBytes + 65536;
+        if (context.Request.ContentLength > limit)
+            throw new ApiException(413, "FILE_TOO_LARGE", "Превышен размер загрузки CSV.");
+        var feature = context.Features.Get<IHttpMaxRequestBodySizeFeature>();
+        if (feature is { IsReadOnly: false }) feature.MaxRequestBodySize = limit;
+    }
+    await next(context);
+});
 app.MapGet("/health", () => "Healthy!");
 app.MapGet("/health/db", async (AppDbContext db, CancellationToken ct) =>
     await db.Database.CanConnectAsync(ct) ? Results.Ok("Database connected") : Results.StatusCode(503));
