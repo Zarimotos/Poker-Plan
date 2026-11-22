@@ -30,7 +30,7 @@ public static class EstimationEndpoints
         var session = await access.RequireOwner(sessionId, principal, ct);
         var tasks = await LoadTasks(db, sessionId, ct);
         var current = session.Status == SessionStatus.IN_PROGRESS ? tasks.FirstOrDefault(task => task.FinalStoryPoints is null)?.Id : null;
-        return Results.Ok(new { tasks = tasks.Select(task => TaskResponse.From(task, current)) });
+        return Results.Ok(new { totalTasks = tasks.Count, tasks = tasks.Select(task => TaskResponse.From(task, current)) });
     }
 
     private static async Task<IResult> Start(Guid sessionId, ClaimsPrincipal principal, SessionAccess access,

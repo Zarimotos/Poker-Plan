@@ -9,6 +9,37 @@ public class EstimationTests(TestApiFactory factory) : IClassFixture<TestApiFact
     private static string Path(Guid session) => $"/api/v1/sessions/{session}";
 
     [Fact]
+    public async Task QueueCountsPersistedTasks_AndRejectsForeignTaskAndSpecialCards()
+    {
+        using var owner = await ApiClient.Login(factory);
+        var first = await ApiClient.CreateSession(owner);
+        var second = await ApiClient.CreateSession(owner);
+        var empty = await owner.GetFromJsonAsync<JsonElement>(Path(first) + "/tasks");
+        Assert.Equal(0, empty.GetProperty("totalTasks").GetInt32());
+        Assert.Empty(empty.GetProperty("tasks").EnumerateArray());
+        await CsvImportTests.Import(owner, first);
+        await CsvImportTests.Import(owner, second, "Id,Title,SP\nX,Foreign,");
+
+        var foreign = await owner.GetFromJsonAsync<JsonElement>(Path(second) + "/tasks");
+        var foreignId = foreign.GetProperty("tasks")[0].GetProperty("id").GetGuid();
+        using var start = await owner.PostAsync(Path(first) + "/start", null);
+        start.EnsureSuccessStatusCode();
+        var queue = await owner.GetFromJsonAsync<JsonElement>(Path(first) + "/tasks");
+        Assert.Equal(2, queue.GetProperty("totalTasks").GetInt32());
+        var currentId = queue.GetProperty("tasks")[0].GetProperty("id").GetGuid();
+        using var wrongTask = await owner.PostAsJsonAsync(Path(first) + $"/tasks/{foreignId}/estimate", new { storyPoints = 5 });
+        Assert.Equal(HttpStatusCode.NotFound, wrongTask.StatusCode);
+        foreach (var card in new[] { "?", "Кофе-брейк" })
+        {
+            using var rejected = await owner.PostAsJsonAsync(Path(first) + $"/tasks/{currentId}/estimate", new { storyPoints = card });
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        }
+        var current = await owner.GetFromJsonAsync<JsonElement>(Path(first) + "/tasks/current");
+        Assert.Equal(currentId, current.GetProperty("task").GetProperty("id").GetGuid());
+        Assert.Equal(JsonValueKind.Null, current.GetProperty("task").GetProperty("finalStoryPoints").ValueKind);
+    }
+
+    [Fact]
     public async Task FullWorkflow_RestoresState_AndKeepsConfirmedResults()
     {
         using var client = await ApiClient.Login(factory);

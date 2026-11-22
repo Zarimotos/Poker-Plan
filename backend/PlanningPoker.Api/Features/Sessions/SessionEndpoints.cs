@@ -14,9 +14,13 @@ public static class SessionEndpoints
     public static RouteGroupBuilder MapSessionEndpoints(this RouteGroupBuilder group)
     {
         group.MapPost("/", Create);
-        group.MapGet("/{sessionId:guid}", async (Guid sessionId, ClaimsPrincipal principal,
+        group.MapGet("/{sessionId}", async (string sessionId, ClaimsPrincipal principal,
             SessionAccess access, CancellationToken ct) =>
-            Results.Ok(await access.RequireOwner(sessionId, principal, ct)));
+        {
+            if (!Guid.TryParse(sessionId, out var id) || id == Guid.Empty)
+                throw new ApiException(400, "INVALID_SESSION_ID", "Укажите корректный UUID сессии.");
+            return Results.Ok(await access.RequireOwner(id, principal, ct));
+        });
         return group;
     }
 

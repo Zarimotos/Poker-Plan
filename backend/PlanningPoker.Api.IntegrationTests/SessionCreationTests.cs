@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using PlanningPoker.Api.Data;
@@ -9,6 +10,31 @@ namespace PlanningPoker.Api.IntegrationTests;
 
 public class SessionCreationTests(TestApiFactory factory) : IClassFixture<TestApiFactory>
 {
+    [Fact]
+    public async Task GetSession_DatabaseConnectionFailureReturnsServiceUnavailable()
+    {
+        using var owner = await ApiClient.Login(factory);
+        var id = await ApiClient.CreateSession(owner);
+        using var unavailable = factory.WithWebHostBuilder(builder => builder.UseSetting(
+            "ConnectionStrings:DefaultConnection", "Host=127.0.0.1;Port=1;Database=unused;Timeout=1;Pooling=false"));
+        using var client = unavailable.CreateClient();
+        client.DefaultRequestHeaders.Authorization = owner.DefaultRequestHeaders.Authorization;
+        using var response = await client.GetAsync($"/api/v1/sessions/{id}");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("DATABASE_UNAVAILABLE", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+    }
+
+    [Theory]
+    [InlineData("invalid")]
+    [InlineData("00000000-0000-0000-0000-000000000000")]
+    public async Task GetSession_InvalidIdReturnsBadRequest(string id)
+    {
+        using var owner = await ApiClient.Login(factory);
+        using var response = await owner.GetAsync($"/api/v1/sessions/{id}");
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("INVALID_SESSION_ID", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+    }
+
     [Fact]
     public async Task ParallelRequestsAndRetry_ReturnTheSameSession()
     {

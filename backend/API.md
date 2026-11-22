@@ -13,7 +13,7 @@
 | PUT /sessions/{id}/csv/preview | `previewId, mapping` | 200, `previewId, totalRows, validTasks, invalidRows, tasks, warning` |
 | DELETE /sessions/{id}/csv/preview/{previewId} | — | 204 |
 | POST /sessions/{id}/csv/import | `{"previewId":"<UUID>"}` | 201, `importedCount`. Повтор даёт 200 с `alreadyImported: true` |
-| GET /sessions/{id}/tasks | — | 200, `tasks` по возрастанию `position`, до импорта список пуст |
+| GET /sessions/{id}/tasks | — | 200, `totalTasks` и `tasks` по возрастанию `position`. До импорта счётчик равен нулю и список пуст |
 | POST /sessions/{id}/start | — | 200, сессия `IN_PROGRESS` |
 | GET /sessions/{id}/tasks/current | — | 200, `task, progress: {current,total}, storyPointScale` |
 | POST /sessions/{id}/tasks/{taskId}/estimate | `{"storyPoints":0.5}` | 200, `task, nextTaskId, hasNextTask` |
@@ -45,6 +45,8 @@
 Ошибки API имеют вид `{"code":"TASK_NOT_CURRENT","message":"Подтвердите текущую задачу перед переходом к следующей."}`. 400 означает некорректные данные, 401 — необходим вход, 403 — недостаточно прав, 404 — ресурс отсутствует, 409 — конфликт состояния, 413 — превышен размер, 415 — неверное расширение файла, 429 — превышен лимит запросов. Ошибка отдельной строки не делает весь предпросмотр ошибочным. Например, пустому заголовку соответствует `{"field":"title","message":"Заголовок должен содержать от 1 до 500 символов."}`.
 
 ## Архитектура и хранение
+
+`GET /sessions/{id}` возвращает `400 INVALID_SESSION_ID` для некорректного UUID и `404 SESSION_NOT_FOUND` для несуществующей сессии. Временная ошибка подключения к PostgreSQL возвращает `503 DATABASE_UNAVAILABLE`.
 
 `GET /summary` доступен владельцу на любом этапе, в том числе сразу после последней оценки до `POST /complete`. Итоги содержат все задачи в порядке очереди. У неоценённых задач `finalStoryPoints: null`. Подтверждённый ноль учитывается в `estimatedTasks`. До импорта список пуст, счётчики и сумма равны нулю. Чтение итогов не меняет статус и позволяет вернуться к оценке.
 

@@ -38,6 +38,10 @@ public class PartialSummaryTests(TestApiFactory factory) : IClassFixture<TestApi
         last.EnsureSuccessStatusCode();
         var ready = await owner.GetFromJsonAsync<JsonElement>(path + "/summary");
         AssertSummary(ready, "IN_PROGRESS", 2, 2, 0.5m);
+        using var exhausted = await owner.GetAsync(path + "/tasks/current");
+        Assert.Equal(HttpStatusCode.NotFound, exhausted.StatusCode);
+        Assert.Equal("NO_PENDING_TASKS",
+            (await exhausted.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
 
         using var outsider = await ApiClient.Login(factory);
         using var forbidden = await outsider.GetAsync(path + "/summary");
