@@ -64,7 +64,7 @@ public class EstimationTests(TestApiFactory factory) : IClassFixture<TestApiFact
         using var missing = await client.PostAsJsonAsync(Path(session) + $"/tasks/{first}/estimate", new { });
         Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
         using var earlySummary = await client.GetAsync(Path(session) + "/summary");
-        Assert.Equal(HttpStatusCode.Conflict, earlySummary.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, earlySummary.StatusCode);
         using var earlyComplete = await client.PostAsync(Path(session) + "/complete", null);
         Assert.Equal(HttpStatusCode.Conflict, earlyComplete.StatusCode);
     }

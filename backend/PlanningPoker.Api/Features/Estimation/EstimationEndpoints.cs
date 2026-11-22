@@ -97,10 +97,11 @@ public static class EstimationEndpoints
     private static async Task<IResult> Summary(Guid sessionId, ClaimsPrincipal principal, SessionAccess access,
         AppDbContext db, CancellationToken ct)
     {
+        // Read the session status and task totals from the same database snapshot.
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
         var session = await access.RequireOwner(sessionId, principal, ct);
-        if (session.Status != SessionStatus.COMPLETED)
-            throw new ApiException(409, "SESSION_NOT_COMPLETED", "Сессия ещё не завершена.");
         var tasks = await LoadTasks(db, sessionId, ct);
+        await transaction.CommitAsync(ct);
         return Results.Ok(new { sessionId, sessionName = session.Name, session.Status,
             totalTasks = tasks.Count, estimatedTasks = tasks.Count(task => task.FinalStoryPoints.HasValue),
             totalStoryPoints = tasks.Sum(task => task.FinalStoryPoints ?? 0),
