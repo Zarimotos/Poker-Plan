@@ -87,5 +87,12 @@ foreach (var prefix in new[] { "", "/api/v1" })
     app.MapGroup(prefix + "/sessions").RequireAuthorization()
         .MapSessionEndpoints().MapImportEndpoints().MapEstimationEndpoints();
 }
-app.Run();
+if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await db.Database.MigrateAsync();
+}
+
+await app.RunAsync();
 public partial class Program { }

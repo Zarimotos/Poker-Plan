@@ -1,0 +1,16 @@
+**
+!PlanningPoker.Api.csproj
+!Program.cs
+!appsettings.json
+!Contracts/
+!Contracts/**/*.cs
+!Data/
+!Data/**/*.cs
+!Features/
+!Features/**/*.cs
+!Infrastructure/
+!Infrastructure/**/*.cs
+!Migrations/
+!Migrations/**/*.cs
+!Models/
+!Models/**/*.cs

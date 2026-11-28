@@ -1,14 +1,35 @@
 ﻿services:
+  api:
+    build:
+      context: ./PlanningPoker.Api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=planning_poker;Username=planning_poker;Password=${PLANNING_POKER_DB_PASSWORD:-local_dev_password}"
+      Database__ApplyMigrationsOnStartup: "true"
+      Cors__AllowedOrigins__0: "${PLANNING_POKER_FRONTEND_ORIGIN:-http://localhost:5173}"
+    ports:
+      - "127.0.0.1:${PLANNING_POKER_API_PORT:-5168}:8080"
+    volumes:
+      - api_keys:/home/app/.aspnet/DataProtection-Keys
+
   postgres:
     image: postgres:18
     environment:
       POSTGRES_DB: planning_poker
       POSTGRES_USER: planning_poker
-      POSTGRES_PASSWORD: local_dev_password
+      POSTGRES_PASSWORD: "${PLANNING_POKER_DB_PASSWORD:-local_dev_password}"
     ports:
-      - "127.0.0.1:5433:5432"
+      - "127.0.0.1:${PLANNING_POKER_DB_PORT:-5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "planning_poker", "-d", "planning_poker"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
 
 volumes:
   postgres_data:
+  api_keys:
