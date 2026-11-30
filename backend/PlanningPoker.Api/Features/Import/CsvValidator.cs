@@ -17,11 +17,12 @@ public sealed class CsvValidator
             var errors = new List<RowError>();
             if (row.Values.Length != document.Headers.Length)
                 errors.Add(new("row", "Число значений не совпадает с числом колонок."));
-            string? Get(string role)
+            string? GetSourceValue(string role)
             {
                 var column = mapping!.SingleOrDefault(column => column.Role == role);
-                return column is null || column.ColumnIndex >= row.Values.Length ? null : row.Values[column.ColumnIndex].Trim();
+                return column is null || column.ColumnIndex >= row.Values.Length ? null : row.Values[column.ColumnIndex];
             }
+            string? Get(string role) => GetSourceValue(role)?.Trim();
             var id = Get("TASK_ID") ?? "";
             var title = Get("TITLE") ?? "";
             void AddFieldError(string role, string field, string message)
@@ -32,8 +33,8 @@ public sealed class CsvValidator
             if (id.Length is 0 or > 200) AddFieldError("TASK_ID", "externalId", "ID должен содержать от 1 до 200 символов.");
             else if (!ids.Add(id)) AddFieldError("TASK_ID", "externalId", "Повторный ID задачи в файле.");
             if (title.Length is 0 or > 500) AddFieldError("TITLE", "title", "Заголовок должен содержать от 1 до 500 символов.");
-            var description = Get("DESCRIPTION");
-            var notes = Get("NOTES");
+            var description = GetSourceValue("DESCRIPTION");
+            var notes = GetSourceValue("NOTES");
             if (description?.Length > 10000) AddFieldError("DESCRIPTION", "description", "Описание превышает 10000 символов.");
             if (notes?.Length > 10000) AddFieldError("NOTES", "notes", "Примечание превышает 10000 символов.");
             var url = Get("YOUTRACK_URL");
