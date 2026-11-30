@@ -57,7 +57,9 @@ public static class ImportEndpoints
         var session = await access.LockOwner(sessionId, principal, ct);
         RequireNotImported(session);
         var import = await RequirePreview(db, sessionId, request.PreviewId, ct);
-        var preview = validator.Validate(import.PreviewId, JsonSerializer.Deserialize<CsvDocument>(import.DocumentJson)!, request.Mapping);
+        // Both the mapping and its confirmation token change under the session lock.
+        var preview = validator.Validate(Guid.NewGuid(), JsonSerializer.Deserialize<CsvDocument>(import.DocumentJson)!, request.Mapping);
+        import.PreviewId = preview.PreviewId;
         import.MappingJson = JsonSerializer.Serialize(request.Mapping);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

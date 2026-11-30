@@ -49,8 +49,7 @@ public class ImportBoundaryTests(TestApiFactory factory) : IClassFixture<TestApi
         using var client = await ApiClient.Login(factory);
         var session = await ApiClient.CreateSession(client);
         var previewId = await CsvImportTests.Upload(client, session, "a,b,c\nA,First,old");
-        using var map = await client.PutAsJsonAsync($"/api/v1/sessions/{session}/csv/preview", new { previewId, mapping = CsvImportTests.Mapping });
-        map.EnsureSuccessStatusCode();
+        previewId = await CsvImportTests.ApplyMapping(client, session, previewId);
         var responses = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ =>
             client.PostAsJsonAsync($"/api/v1/sessions/{session}/csv/import", new { previewId })));
         try
@@ -69,8 +68,7 @@ public class ImportBoundaryTests(TestApiFactory factory) : IClassFixture<TestApi
         using var client = await ApiClient.Login(factory);
         var session = await ApiClient.CreateSession(client);
         var previewId = await CsvImportTests.Upload(client, session, "a,b,c\n,Title,old\nID,,old");
-        using var map = await client.PutAsJsonAsync($"/api/v1/sessions/{session}/csv/preview", new { previewId, mapping = CsvImportTests.Mapping });
-        map.EnsureSuccessStatusCode();
+        previewId = await CsvImportTests.ApplyMapping(client, session, previewId);
         using var import = await client.PostAsJsonAsync($"/api/v1/sessions/{session}/csv/import", new { previewId });
         Assert.Equal(HttpStatusCode.BadRequest, import.StatusCode);
         var queue = await client.GetFromJsonAsync<JsonElement>($"/api/v1/sessions/{session}/tasks");
