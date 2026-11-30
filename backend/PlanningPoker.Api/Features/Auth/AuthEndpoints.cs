@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using PlanningPoker.Api.Contracts;
 using PlanningPoker.Api.Data;
 using PlanningPoker.Api.Infrastructure;
@@ -38,13 +39,19 @@ public static class AuthEndpoints
             || string.IsNullOrWhiteSpace(request.Password) || request.Password.Length is < 8 or > 128)
             throw new ApiException(400, "VALIDATION_ERROR", "Укажите имя до 100 символов, корректный email и пароль от 8 до 128 символов.");
         var email = request.Email.Trim().ToLowerInvariant();
-        if (await db.Users.AnyAsync(user => user.Email == email, ct))
-            throw new ApiException(409, "EMAIL_EXISTS", "Пользователь уже был зарегистрирован.");
         var user = new User { Id = Guid.NewGuid(), DisplayName = request.DisplayName.Trim(),
             Email = email, PasswordHash = string.Empty };
         user.PasswordHash = hasher.HashPassword(user, request.Password);
         db.Users.Add(user);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException error) when (error.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_Users_Email" })
+        {
+            throw new ApiException(409, "EMAIL_EXISTS", "Пользователь уже был зарегистрирован.");
+        }
         return Results.Ok(ToResponse(user));
     }
 
