@@ -29,8 +29,7 @@ public static class EstimationEndpoints
     {
         var session = await access.RequireOwner(sessionId, principal, ct);
         var tasks = await LoadTasks(db, sessionId, ct);
-        var current = session.Status == SessionStatus.IN_PROGRESS ? tasks.FirstOrDefault(task => task.FinalStoryPoints is null)?.Id : null;
-        return Results.Ok(new { totalTasks = tasks.Count, tasks = tasks.Select(task => TaskResponse.From(task, current)) });
+        return Results.Ok(new { totalTasks = tasks.Count, tasks = DescribeTasks(session.Status, tasks) });
     }
 
     private static async Task<IResult> Start(Guid sessionId, ClaimsPrincipal principal, SessionAccess access,
@@ -106,7 +105,7 @@ public static class EstimationEndpoints
             totalTasks = tasks.Count, estimatedTasks = tasks.Count(task => task.FinalStoryPoints.HasValue),
             totalStoryPoints = tasks.Sum(task => task.FinalStoryPoints ?? 0),
             agreement = (decimal?)null, averageVotingTime = (decimal?)null,
-            tasks = tasks.Select(task => TaskResponse.From(task)) });
+            tasks = DescribeTasks(session.Status, tasks) });
     }
 
     private static async Task<IResult> Complete(Guid sessionId, ClaimsPrincipal principal, SessionAccess access,
@@ -125,6 +124,14 @@ public static class EstimationEndpoints
         }
         await transaction.CommitAsync(ct);
         return Results.Ok(session);
+    }
+
+    private static IEnumerable<TaskResponse> DescribeTasks(SessionStatus status, List<SessionTask> tasks)
+    {
+        var currentId = status == SessionStatus.IN_PROGRESS
+            ? tasks.FirstOrDefault(task => task.FinalStoryPoints is null)?.Id
+            : null;
+        return tasks.Select(task => TaskResponse.From(task, currentId));
     }
 
     private static Task<List<SessionTask>> LoadTasks(AppDbContext db, Guid sessionId, CancellationToken ct) =>
