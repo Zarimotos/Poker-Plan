@@ -25,7 +25,12 @@ interface RequestOptions {
   body?: unknown;
   signal?: AbortSignal;
   headers?: HeadersInit;
+  timeoutMs?: number;
 }
+
+export const defaultTimeoutMs = Number(
+  import.meta.env.VITE_HTTP_TIMEOUT_MS || 15_000,
+);
 
 function apiBaseUrl(value: string) {
   const url = new URL(value);
@@ -87,10 +92,23 @@ export function createHttpClient(baseUrl: string) {
       signal,
       headers: initialHeaders,
       schema,
+      timeoutMs = defaultTimeoutMs,
     }: RequestOptions & {
       schema?: z.ZodType<T>;
     } = {},
   ): Promise<T | void> {
+    signal?.throwIfAborted();
+    if (
+      !Number.isInteger(timeoutMs) ||
+      timeoutMs <= 0 ||
+      timeoutMs > 2_147_483_647
+    ) {
+      throw new ApiError(
+        "client",
+        "INVALID_TIMEOUT",
+        "Укажите допустимый таймаут HTTP-запроса.",
+      );
+    }
     const headers = new Headers(initialHeaders);
     headers.set("Accept", "application/json");
     if (token) headers.set("Authorization", `Bearer ${token}`);
@@ -104,22 +122,50 @@ export function createHttpClient(baseUrl: string) {
       payload = JSON.stringify(body);
     }
 
-    let response: Response;
+    const controller = new AbortController();
+    const forwardAbort = () => controller.abort(signal?.reason);
+    signal?.addEventListener("abort", forwardAbort, { once: true });
+    let response: Response | undefined;
     let data: unknown;
-    try {
-      response = await fetch(`${base}${path}`, {
-        method,
-        headers,
-        body: payload,
-        signal,
-        credentials: "omit",
-        cache: "no-store",
-        redirect: "error",
+    let abortListener: (() => void) | undefined;
+    const aborted = new Promise<never>((_, reject) => {
+      abortListener = () => reject(controller.signal.reason);
+      controller.signal.addEventListener("abort", abortListener, {
+        once: true,
       });
+    });
+    const timer = setTimeout(() => {
+      controller.abort(
+        new ApiError(
+          "timeout",
+          "REQUEST_TIMEOUT",
+          "Истекло время ожидания ответа сервера. Проверьте результат перед повтором.",
+          response?.status,
+        ),
+      );
+    }, timeoutMs);
+    try {
+      const received = await Promise.race([
+        fetch(`${base}${path}`, {
+          method,
+          headers,
+          body: payload,
+          signal: controller.signal,
+          credentials: "omit",
+          cache: "no-store",
+          redirect: "error",
+        }),
+        aborted,
+      ]);
+      response = received;
       if (!response.ok || (schema && response.status !== 204)) {
-        data = await readJson(response);
+        data = await Promise.race([readJson(response), aborted]);
+      }
+      if (response.body && !response.bodyUsed) {
+        void response.body.cancel().catch(() => {});
       }
     } catch (error) {
+      if (controller.signal.aborted) throw controller.signal.reason;
       if (
         signal?.aborted ||
         (error instanceof DOMException && error.name === "AbortError")
@@ -130,7 +176,12 @@ export function createHttpClient(baseUrl: string) {
         typeof navigator !== "undefined" && !navigator.onLine
           ? "Нет подключения к интернету."
           : "Не удалось связаться с сервером. Проверьте подключение и повторите запрос.";
-      throw new ApiError("network", "NETWORK_ERROR", message);
+      throw new ApiError("network", "NETWORK_ERROR", message, response?.status);
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", forwardAbort);
+      if (abortListener)
+        controller.signal.removeEventListener("abort", abortListener);
     }
 
     if (!response.ok) {

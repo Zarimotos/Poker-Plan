@@ -60,13 +60,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
         if (currentCredentials.current !== credentials) throw authRequired();
         return result;
       } catch (error) {
-        if (
-          currentCredentials.current === credentials &&
-          error instanceof ApiError &&
-          error.status === 401
-        ) {
+        if (currentCredentials.current !== credentials) throw authRequired();
+        if (error instanceof ApiError && error.status === 401)
           replaceCredentials(null);
-        }
         throw error;
       }
     },

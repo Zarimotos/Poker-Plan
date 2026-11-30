@@ -7,6 +7,10 @@ export const paths = {
   join: "/join",
   newSession: "/sessions/new",
   session: (sessionId: string) => `/sessions/${encodeURIComponent(sessionId)}`,
+  estimate: (sessionId: string) =>
+    `/sessions/${encodeURIComponent(sessionId)}/estimate`,
+  summary: (sessionId: string) =>
+    `/sessions/${encodeURIComponent(sessionId)}/summary`,
 };
 
 export function safeHostReturnTo(value: string | null): string {

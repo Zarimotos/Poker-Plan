@@ -4,14 +4,14 @@ import { http } from "../client/http";
 export const sessionIdSchema = z.uuid();
 export const sessionNameSchema = z.string().trim().min(1).max(100);
 
-const sessionStatusSchema = z.enum([
+export const sessionStatusSchema = z.enum([
   "CREATED",
   "TASKS_IMPORTED",
   "IN_PROGRESS",
   "COMPLETED",
 ]);
 
-const sessionSchema = z.object({
+export const sessionSchema = z.object({
   id: sessionIdSchema,
   name: z.string(),
   hostName: z.string(),

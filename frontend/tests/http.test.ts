@@ -4,7 +4,10 @@ import { createHttpClient } from "../src/api/client/http";
 
 const client = createHttpClient("http://localhost:5168/api/v1/");
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe("HTTP-клиент", () => {
   it("передаёт Bearer, ключ идемпотентности, JSON и сигнал", async () => {
@@ -26,7 +29,8 @@ describe("HTTP-клиент", () => {
     expect(result).toEqual({ id: "42" });
     const [url, options] = fetch.mock.calls[0] ?? [];
     expect(url).toBe("http://localhost:5168/api/v1/sessions");
-    expect(options?.signal).toBe(signal);
+    expect(options?.signal).toBeInstanceOf(AbortSignal);
+    expect(options?.signal?.aborted).toBe(false);
     expect(options?.body).toBe('{"name":"Сессия"}');
     const headers = new Headers(options?.headers);
     expect(headers.get("Authorization")).toBe("Bearer opaque-token");
@@ -110,5 +114,47 @@ describe("HTTP-клиент", () => {
     await expect(client.request("/sessions/test", options)).rejects.toBe(
       aborted,
     );
+  });
+
+  it.each(["headers", "body"])(
+    "прерывает запрос по общему таймауту на этапе %s",
+    async (stage) => {
+      vi.useFakeTimers();
+      const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+        if (stage === "headers") return new Promise<Response>(() => {});
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return new Response(new ReadableStream(), {
+          headers: { "Content-Type": "application/json" },
+        });
+      });
+      vi.stubGlobal("fetch", fetch);
+      const failure = expect(
+        client.request("/slow", {
+          timeoutMs: 50,
+          schema: z.object({ id: z.string() }),
+        }),
+      ).rejects.toMatchObject({ kind: "timeout", code: "REQUEST_TIMEOUT" });
+      await vi.advanceTimersByTimeAsync(50);
+      await failure;
+      expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    },
+  );
+
+  it("сохраняет причину внешней отмены и очищает таймер", async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn<typeof globalThis.fetch>(() => new Promise(() => {}));
+    vi.stubGlobal("fetch", fetch);
+    const controller = new AbortController();
+    const reason = new DOMException("User cancelled", "AbortError");
+    const failure = expect(
+      client.request("/slow", { signal: controller.signal, timeoutMs: 50 }),
+    ).rejects.toBe(reason);
+    controller.abort(reason);
+    await failure;
+    expect(vi.getTimerCount()).toBe(0);
+    await expect(
+      client.request("/slow", { signal: controller.signal }),
+    ).rejects.toBe(reason);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

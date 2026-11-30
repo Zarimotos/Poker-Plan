@@ -1,72 +1,110 @@
 import { useMutation } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useSyncExternalStore } from "react";
 import { ApiError } from "../../api/client/error";
 import { sessionNameSchema, sessionsApi } from "../../api/sessions/sessions";
 import type { Session } from "../../api/sessions/sessions";
 import { useAuthContext } from "../auth/auth-context";
+import {
+  isCreating,
+  parseCreation,
+  readCreation,
+  setCreating,
+  subscribeToCreation,
+  writeCreation,
+} from "./creation-recovery";
 
-interface CreationAttempt {
-  name: string;
-  key: string;
-}
+type CreationRequest = { name: string } | { retry: true };
 
 export function useCreateSession() {
-  const { runAsHost } = useAuthContext();
-  const attempt = useRef<CreationAttempt | null>(null);
-  const submitting = useRef(false);
-  const mutation = useMutation<Session, ApiError, string>({
-    mutationFn: async (name) => {
-      const result = sessionNameSchema.safeParse(name);
-      if (!result.success) {
+  const { auth, runAsHost } = useAuthContext();
+  const hostId = auth.status === "authenticated" ? auth.user?.id : undefined;
+  const raw = useSyncExternalStore(subscribeToCreation, () =>
+    hostId ? readCreation(hostId) : null,
+  );
+  const isPending = useSyncExternalStore(
+    subscribeToCreation,
+    () => !!hostId && isCreating(hostId),
+  );
+  const pending = hostId ? parseCreation(raw, hostId) : null;
+
+  const mutation = useMutation<Session, ApiError, CreationRequest>({
+    mutationKey: ["host", hostId, "create-session"],
+    mutationFn: async (request) => {
+      if (!hostId)
+        throw new ApiError("client", "AUTH_REQUIRED", "Необходим вход.");
+      if (isCreating(hostId))
         throw new ApiError(
           "client",
-          "INVALID_SESSION_NAME",
-          "Введите название от 1 до 100 символов.",
+          "CREATE_PENDING",
+          "Создание сессии уже выполняется.",
         );
-      }
-      const current =
-        attempt.current?.name === result.data
-          ? attempt.current
-          : { name: result.data, key: crypto.randomUUID() };
-      attempt.current = current;
 
+      const saved = parseCreation(readCreation(hostId), hostId);
+      let operation = saved;
+      if ("retry" in request) {
+        if (!operation)
+          throw new ApiError(
+            "client",
+            "NO_CREATION_TO_RECOVER",
+            "Нет попытки создания для восстановления.",
+          );
+      } else {
+        if (saved)
+          throw new ApiError(
+            "client",
+            "CREATION_RECOVERY_REQUIRED",
+            "Восстановите предыдущую попытку или явно откажитесь от неё.",
+          );
+        const result = sessionNameSchema.safeParse(request.name);
+        if (!result.success)
+          throw new ApiError(
+            "client",
+            "INVALID_SESSION_NAME",
+            "Введите название от 1 до 100 символов.",
+          );
+        operation = { hostId, name: result.data, key: crypto.randomUUID() };
+        writeCreation(hostId, operation);
+      }
+
+      const { name, key } = operation;
+      setCreating(hostId, true);
       try {
         const session = await runAsHost((token) =>
-          sessionsApi.create(token, current.name, current.key),
+          sessionsApi.create(token, name, key),
         );
-        attempt.current = null;
+        writeCreation(hostId, null);
         return session;
       } catch (error) {
-        const outcomeUnknown =
+        if (
           error instanceof ApiError &&
-          (error.kind === "network" ||
-            error.kind === "invalid-response" ||
-            (error.status ?? 0) >= 500);
-        if (!outcomeUnknown) attempt.current = null;
+          ((error.status === 400 &&
+            ["INVALID_SESSION_NAME", "INVALID_IDEMPOTENCY_KEY"].includes(
+              error.code,
+            )) ||
+            (error.status === 409 && error.code === "IDEMPOTENCY_KEY_REUSED"))
+        ) {
+          writeCreation(hostId, null);
+        }
         throw error;
+      } finally {
+        setCreating(hostId, false);
       }
     },
   });
 
-  async function createSession(name: string) {
-    if (submitting.current) {
-      throw new ApiError(
-        "client",
-        "CREATE_PENDING",
-        "Создание сессии уже выполняется.",
-      );
-    }
-    submitting.current = true;
-    try {
-      return await mutation.mutateAsync(name);
-    } finally {
-      submitting.current = false;
-    }
-  }
-
   return {
-    createSession,
-    isPending: mutation.isPending,
+    createSession: (name: string) => mutation.mutateAsync({ name }),
+    retryCreation: () => mutation.mutateAsync({ retry: true }),
+    discardCreation() {
+      if (hostId && !isCreating(hostId)) {
+        writeCreation(hostId, null);
+        mutation.reset();
+      }
+    },
+    pendingCreation: pending ? { name: pending.name } : null,
+    createdSession:
+      mutation.data?.ownerId === hostId ? mutation.data : undefined,
+    isPending: isPending || mutation.isPending,
     error: mutation.error,
   };
 }

@@ -13,6 +13,7 @@ import type { PropsWithChildren } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { hostProfile, sessionFixtures } from "../fixtures/host";
+import { defaultTimeoutMs } from "../src/api/client/http";
 import { createQueryClient } from "../src/app/query-client";
 import { paths, safeHostReturnTo } from "../src/app/paths";
 import { routes } from "../src/app/router";
@@ -55,6 +56,7 @@ beforeEach(() => sessionStorage.clear());
 afterEach(() => {
   cleanup();
   onlineManager.setOnline(true);
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -175,9 +177,9 @@ it("повторяет неопределённое создание с исхо
   });
   onlineManager.setOnline(true);
   await act(async () => {
-    await expect(
-      result.current.create.createSession("Спринт"),
-    ).resolves.toEqual(savedSession);
+    await expect(result.current.create.retryCreation()).resolves.toEqual(
+      savedSession,
+    );
   });
   await act(async () => {
     await result.current.create.createSession("Спринт");
@@ -224,3 +226,210 @@ it.each([
 ])("отклоняет небезопасный или неподдерживаемый returnTo %s", (value) =>
   expect(safeHostReturnTo(value)).toBe(paths.newSession),
 );
+
+it.each([403, 404])(
+  "скрывает снимок после %s, даже при следующей сетевой ошибке, и восстанавливается после успеха",
+  async (status) => {
+    storedHost();
+    let next = 200;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof globalThis.fetch>(async (url) => {
+        if (String(url).endsWith("/auth/me")) return Response.json(hostProfile);
+        if (next === 0) throw new TypeError("offline");
+        if (next !== 200)
+          return Response.json(
+            { code: "DENIED", message: "Недоступно" },
+            { status: next },
+          );
+        return Response.json(savedSession);
+      }),
+    );
+    const { Wrapper, queryClient } = providers();
+    queryClient.setDefaultOptions({ queries: { retry: false } });
+    const { result } = renderHook(() => useSession(savedSession.id), {
+      wrapper: Wrapper,
+    });
+    await waitFor(() => expect(result.current.data).toEqual(savedSession));
+
+    next = 0;
+    await act(async () => {
+      await expect(result.current.refresh()).rejects.toMatchObject({
+        kind: "network",
+      });
+    });
+    await waitFor(() =>
+      expect(result.current).toMatchObject({
+        data: savedSession,
+        isStale: true,
+      }),
+    );
+    next = status;
+    await act(async () => {
+      await expect(result.current.refresh()).rejects.toMatchObject({ status });
+    });
+    await waitFor(() =>
+      expect(result.current).toMatchObject({
+        data: undefined,
+        isStale: false,
+        error: { status },
+      }),
+    );
+    next = 0;
+    await act(async () => {
+      await expect(result.current.refresh()).rejects.toMatchObject({
+        kind: "network",
+      });
+    });
+    expect(result.current.data).toBeUndefined();
+    next = 200;
+    await act(async () => {
+      await expect(result.current.refresh()).resolves.toEqual(savedSession);
+    });
+    await waitFor(() =>
+      expect(result.current).toMatchObject({
+        data: savedSession,
+        isStale: false,
+        error: null,
+      }),
+    );
+  },
+);
+
+it("восстанавливает создание после таймаута и повторной загрузки, изолирует аккаунты и очищает запись", async () => {
+  storedHost();
+  let profile = hostProfile;
+  const otherId = "3b416b29-3f1a-4dce-89f2-327eb39de7db";
+  let creates = 0;
+  const fetch = vi.fn<typeof globalThis.fetch>(async (url) => {
+    if (String(url).endsWith("/auth/me")) return Response.json(profile);
+    if (++creates === 1) return new Promise<Response>(() => {});
+    return Response.json(savedSession, { status: 201 });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const mount = () =>
+    renderHook(() => ({ auth: useAuth(), create: useCreateSession() }), {
+      wrapper: providers().Wrapper,
+    });
+  const initial = mount();
+  await waitFor(() =>
+    expect(initial.result.current.auth.status).toBe("authenticated"),
+  );
+  vi.useFakeTimers();
+  await act(async () => {
+    const failure = expect(
+      initial.result.current.create.createSession("  Original  "),
+    ).rejects.toMatchObject({ kind: "timeout" });
+    await vi.advanceTimersByTimeAsync(defaultTimeoutMs);
+    await failure;
+  });
+  vi.useRealTimers();
+  initial.unmount();
+  const storageKey = `planning-poker.host-creation.v1.${hostProfile.id}`;
+  expect(
+    JSON.parse(sessionStorage.getItem(storageKey) ?? "null"),
+  ).toMatchObject({ hostId: hostProfile.id, name: "Original" });
+
+  profile = { ...hostProfile, id: otherId };
+  const other = mount();
+  await waitFor(() =>
+    expect(other.result.current.auth.status).toBe("authenticated"),
+  );
+  expect(other.result.current.create.pendingCreation).toBeNull();
+  await act(async () => {
+    await expect(
+      other.result.current.create.retryCreation(),
+    ).rejects.toMatchObject({ code: "NO_CREATION_TO_RECOVER" });
+  });
+  other.unmount();
+
+  profile = hostProfile;
+  const restored = mount();
+  await waitFor(() =>
+    expect(restored.result.current.create.pendingCreation).toEqual({
+      name: "Original",
+    }),
+  );
+  await act(async () => {
+    await expect(
+      restored.result.current.create.createSession("Original"),
+    ).rejects.toMatchObject({ code: "CREATION_RECOVERY_REQUIRED" });
+  });
+  await act(async () => {
+    await expect(
+      restored.result.current.create.retryCreation(),
+    ).resolves.toEqual(savedSession);
+  });
+  expect(sessionStorage.getItem(storageKey)).toBeNull();
+  await act(async () => {
+    await restored.result.current.create.createSession("Original");
+  });
+  const posts = fetch.mock.calls
+    .map(([, options]) => options)
+    .filter((options) => options?.method === "POST");
+  const keys = posts.map((options) =>
+    new Headers(options?.headers).get("Idempotency-Key"),
+  );
+  expect(keys).toHaveLength(3);
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[2]).not.toBe(keys[0]);
+  expect(posts.map((options) => options?.body)).toEqual(
+    Array(3).fill('{"name":"Original"}'),
+  );
+});
+
+it("оставляет повтор после 429, очищает определённый отказ и создаёт новый ключ после отказа от восстановления", async () => {
+  storedHost();
+  const outcomes = [
+    { status: 429, code: "HTTP_429" },
+    { status: 400, code: "INVALID_SESSION_NAME" },
+    { status: 503, code: "DATABASE_UNAVAILABLE" },
+  ];
+  const fetch = vi.fn<typeof globalThis.fetch>(async (url) => {
+    if (String(url).endsWith("/auth/me")) return Response.json(hostProfile);
+    const failed = outcomes.shift();
+    return failed
+      ? Response.json(
+          { code: failed.code, message: "Проверьте запрос" },
+          { status: failed.status },
+        )
+      : Response.json(savedSession, { status: 201 });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const { result } = renderHook(
+    () => ({ auth: useAuth(), create: useCreateSession() }),
+    { wrapper: providers().Wrapper },
+  );
+  await waitFor(() => expect(result.current.auth.status).toBe("authenticated"));
+
+  await act(async () => {
+    await expect(
+      result.current.create.createSession("Первое"),
+    ).rejects.toMatchObject({ status: 429 });
+  });
+  expect(result.current.create.pendingCreation).toEqual({ name: "Первое" });
+  await act(async () => {
+    await expect(result.current.create.retryCreation()).rejects.toMatchObject({
+      code: "INVALID_SESSION_NAME",
+    });
+  });
+  expect(result.current.create.pendingCreation).toBeNull();
+  await act(async () => {
+    await expect(
+      result.current.create.createSession("Второе"),
+    ).rejects.toMatchObject({ status: 503 });
+  });
+  expect(result.current.create.pendingCreation).toEqual({ name: "Второе" });
+  act(() => result.current.create.discardCreation());
+  expect(result.current.create.pendingCreation).toBeNull();
+  await act(async () => {
+    await result.current.create.createSession("Второе");
+  });
+
+  const keys = fetch.mock.calls
+    .filter(([, options]) => options?.method === "POST")
+    .map(([, options]) => new Headers(options?.headers).get("Idempotency-Key"));
+  expect(keys).toHaveLength(4);
+  expect(keys[0]).toBe(keys[1]);
+  expect(new Set(keys).size).toBe(3);
+});
