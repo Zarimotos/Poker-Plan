@@ -20,8 +20,7 @@ public class ImportRollbackTests(TestApiFactory factory) : IClassFixture<TestApi
         var session = await ApiClient.CreateSession(owner);
         var path = $"/api/v1/sessions/{session}/csv";
         var previewId = await CsvImportTests.Upload(owner, session, "Key,Title,SP\nA,First,");
-        using var mapped = await owner.PutAsJsonAsync(path + "/preview", new { previewId, mapping = CsvImportTests.Mapping });
-        mapped.EnsureSuccessStatusCode();
+        previewId = await CsvImportTests.ApplyMapping(owner, session, previewId);
         using var client = limited.CreateClient();
         client.DefaultRequestHeaders.Authorization = owner.DefaultRequestHeaders.Authorization;
 
@@ -44,8 +43,7 @@ public class ImportRollbackTests(TestApiFactory factory) : IClassFixture<TestApi
         var session = await ApiClient.CreateSession(client);
         var path = $"/api/v1/sessions/{session}";
         var previewId = await CsvImportTests.Upload(client, session, "Key,Title,SP\nA,First,\nB,Second,");
-        using var mapped = await client.PutAsJsonAsync(path + "/csv/preview", new { previewId, mapping = CsvImportTests.Mapping });
-        mapped.EnsureSuccessStatusCode();
+        previewId = await CsvImportTests.ApplyMapping(client, session, previewId);
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 

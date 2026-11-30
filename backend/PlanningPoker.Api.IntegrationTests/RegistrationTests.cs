@@ -53,6 +53,27 @@ public class RegistrationTests(TestApiFactory factory) : IClassFixture<TestApiFa
             request with { Email = $" {email.ToUpperInvariant()} " });
 
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Equal("EMAIL_EXISTS", (await duplicate.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(1, await db.Users.CountAsync(user => user.Email == email));
+    }
+
+    [Fact]
+    public async Task ConcurrentRegistrationsWithSameNormalizedEmailReturnOneConflict()
+    {
+        using var client = factory.CreateClient();
+        var email = $"{Guid.NewGuid():N}@example.com";
+        var request = new RegisterRequest("Host", email, "Test-password-123!");
+        var first = client.PostAsJsonAsync("/auth/register", request);
+        var second = client.PostAsJsonAsync("/api/v1/auth/register", request with { Email = $" {email.ToUpperInvariant()} " });
+        await Task.WhenAll(first, second);
+        using var firstResponse = await first;
+        using var secondResponse = await second;
+        HttpResponseMessage[] responses = [firstResponse, secondResponse];
+        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
+        var conflict = Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Conflict);
+        Assert.Equal("EMAIL_EXISTS", (await conflict.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.Equal(1, await db.Users.CountAsync(user => user.Email == email));

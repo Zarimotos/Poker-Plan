@@ -25,12 +25,38 @@ public class CsvImportTests(TestApiFactory factory) : IClassFixture<TestApiFacto
 
     internal static async Task<Guid> Import(HttpClient client, Guid session, string csv = "Key,Title,SP\nA,First,999\nB,Second,old")
     {
-        var previewId = await Upload(client, session, csv);
-        using var mapped = await client.PutAsJsonAsync($"/api/v1/sessions/{session}/csv/preview", new { previewId, mapping = Mapping });
-        mapped.EnsureSuccessStatusCode();
+        var uploadId = await Upload(client, session, csv);
+        var previewId = await ApplyMapping(client, session, uploadId);
         using var imported = await client.PostAsJsonAsync($"/api/v1/sessions/{session}/csv/import", new { previewId });
         imported.EnsureSuccessStatusCode();
         return previewId;
+    }
+
+    internal static async Task<Guid> ApplyMapping(HttpClient client, Guid session, Guid previewId,
+        ColumnMapping[]? mapping = null)
+    {
+        using var response = await client.PutAsJsonAsync($"/api/v1/sessions/{session}/csv/preview",
+            new { previewId, mapping = mapping ?? Mapping });
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("previewId").GetGuid();
+    }
+
+    [Fact]
+    public async Task MappingRequiresExplicitIndexEvenForFirstColumn()
+    {
+        using var owner = await ApiClient.Login(factory);
+        var session = await ApiClient.CreateSession(owner);
+        var previewId = await Upload(owner, session, "Id,Title,SP\nA,First,");
+        object[] mapping = [new { role = "TASK_ID" }, Mapping[1], Mapping[2]];
+        var path = $"/api/v1/sessions/{session}/csv/preview";
+        using var missing = await owner.PutAsJsonAsync(path, new { previewId, mapping });
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+
+        mapping[0] = new { columnIndex = 0, role = "TASK_ID" };
+        using var valid = await owner.PutAsJsonAsync(path, new { previewId, mapping });
+        Assert.Equal(HttpStatusCode.OK, valid.StatusCode);
+        var preview = await valid.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("A", preview.GetProperty("tasks")[0].GetProperty("externalId").GetString());
     }
 
     [Fact]
@@ -43,6 +69,7 @@ public class CsvImportTests(TestApiFactory factory) : IClassFixture<TestApiFacto
         using var mapped = await client.PutAsJsonAsync($"/api/v1/sessions/{session}/csv/preview", new { previewId, mapping });
         Assert.Equal(HttpStatusCode.OK, mapped.StatusCode);
         var preview = await mapped.Content.ReadFromJsonAsync<JsonElement>();
+        previewId = preview.GetProperty("previewId").GetGuid();
         Assert.Equal(2, preview.GetProperty("validTasks").GetInt32());
         Assert.Equal(2, preview.GetProperty("invalidRows").GetInt32());
         using var scope = factory.Services.CreateScope();
@@ -62,6 +89,36 @@ public class CsvImportTests(TestApiFactory factory) : IClassFixture<TestApiFacto
         form.Add(new StringContent("A,B,C\nx,y,z"), "file", "other.csv");
         using var second = await client.PostAsync($"/api/v1/sessions/{session}/csv/preview", form);
         Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+    }
+
+    [Fact]
+    public async Task Remapping_RejectsOldConfirmationAndLateWrites()
+    {
+        using var firstTab = await ApiClient.Login(factory);
+        using var secondTab = factory.CreateClient();
+        secondTab.DefaultRequestHeaders.Authorization = firstTab.DefaultRequestHeaders.Authorization;
+        var session = await ApiClient.CreateSession(firstTab);
+        var path = $"/api/v1/sessions/{session}";
+        var uploadId = await Upload(firstTab, session, "Key,Title,Alt title,SP\nA,Original,Replacement,");
+        ColumnMapping[] original = [new(0, "TASK_ID"), new(1, "TITLE"), new(3, "FINAL_SP_TARGET")];
+        ColumnMapping[] replacement = [new(0, "TASK_ID"), new(2, "TITLE"), new(3, "FINAL_SP_TARGET")];
+        var first = await ApplyMapping(firstTab, session, uploadId, original);
+        var second = await ApplyMapping(secondTab, session, first, replacement);
+        Assert.NotEqual(uploadId, first);
+        Assert.NotEqual(first, second);
+
+        using var late = await firstTab.PutAsJsonAsync(path + "/csv/preview", new { previewId = first, mapping = original });
+        Assert.Equal(HttpStatusCode.Conflict, late.StatusCode);
+        using var stale = await firstTab.PostAsJsonAsync(path + "/csv/import", new { previewId = first });
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal("STALE_PREVIEW", (await stale.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        var empty = await firstTab.GetFromJsonAsync<JsonElement>(path + "/tasks");
+        Assert.Empty(empty.GetProperty("tasks").EnumerateArray());
+
+        using var confirmed = await secondTab.PostAsJsonAsync(path + "/csv/import", new { previewId = second });
+        Assert.Equal(HttpStatusCode.Created, confirmed.StatusCode);
+        var queue = await secondTab.GetFromJsonAsync<JsonElement>(path + "/tasks");
+        Assert.Equal("Replacement", Assert.Single(queue.GetProperty("tasks").EnumerateArray()).GetProperty("title").GetString());
     }
 
     [Fact]

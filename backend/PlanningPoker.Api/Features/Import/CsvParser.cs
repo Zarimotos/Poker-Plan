@@ -53,7 +53,7 @@ public sealed class CsvParser(IOptions<CsvOptions> options)
                     throw new ApiException(400, "TOO_MANY_TASKS", $"Допустимо не более {options.Value.MaxTasks} задач.");
             }
             if (rows.Count == 0) throw Empty();
-            return new CsvDocument(headers.Select(header => header.Trim()).ToArray(), rows);
+            return new CsvDocument(headers, rows);
         }
         catch (MalformedLineException)
         {

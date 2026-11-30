@@ -10,7 +10,7 @@
 | POST /sessions | `{"name":"Спринт 1"}` | 201, сессия и заголовок Location |
 | GET /sessions/{id} | — | 200, `id, name, hostName, ownerId, status, createdAt, updatedAt` |
 | POST /sessions/{id}/csv/preview | multipart, ровно один файл в поле `file` | 200, `previewId, columns: [{index,name}], totalRows` |
-| PUT /sessions/{id}/csv/preview | `previewId, mapping` | 200, `previewId, totalRows, validTasks, invalidRows, tasks, warning` |
+| PUT /sessions/{id}/csv/preview | `previewId, mapping` | 200, новый `previewId`, `totalRows, validTasks, invalidRows, tasks, warning` |
 | DELETE /sessions/{id}/csv/preview/{previewId} | — | 204 |
 | POST /sessions/{id}/csv/import | `{"previewId":"<UUID>"}` | 201, `importedCount`. Повтор даёт 200 с `alreadyImported: true` |
 | GET /sessions/{id}/tasks | — | 200, `totalTasks` и `tasks` по возрастанию `position`. До импорта счётчик равен нулю и список пуст |
@@ -45,6 +45,8 @@
 Ошибки API имеют вид `{"code":"TASK_NOT_CURRENT","message":"Подтвердите текущую задачу перед переходом к следующей."}`. 400 означает некорректные данные, 401 — необходим вход, 403 — недостаточно прав, 404 — ресурс отсутствует, 409 — конфликт состояния, 413 — превышен размер, 415 — неверное расширение файла, 429 — превышен лимит запросов. Ошибка отдельной строки не делает весь предпросмотр ошибочным. Например, пустому заголовку соответствует `{"field":"title","message":"Заголовок должен содержать от 1 до 500 символов."}`.
 
 ## Архитектура и хранение
+
+После успешной разметки через `PUT /csv/preview` клиент сохраняет новый `previewId` вместе с показанным предпросмотром. Этот ID нужно передавать при подтверждении, отмене и следующем изменении разметки. Если другой запрос уже изменил разметку, прежний ID вернёт `409 STALE_PREVIEW`. Загрузите CSV заново и покажите новый предпросмотр перед подтверждением. Повтор успешного импорта с ID подтверждённой разметки по-прежнему возвращает `200` с `alreadyImported: true`. Миграция обновляет ID открытых размеченных черновиков, созданных старой версией API. Для таких черновиков CSV потребуется загрузить заново.
 
 `GET /sessions/{id}` возвращает `400 INVALID_SESSION_ID` для некорректного UUID и `404 SESSION_NOT_FOUND` для несуществующей сессии. Временная ошибка подключения к PostgreSQL возвращает `503 DATABASE_UNAVAILABLE`.
 

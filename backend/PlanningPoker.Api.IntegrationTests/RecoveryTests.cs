@@ -15,6 +15,35 @@ namespace PlanningPoker.Api.IntegrationTests;
 public class RecoveryTests(TestApiFactory factory) : IClassFixture<TestApiFactory>
 {
     [Fact]
+    public async Task PreviewMigration_InvalidatesOnlyUnconfirmedMappedPreviews()
+    {
+        await using var isolated = new TestApiFactory();
+        await isolated.InitializeAsync();
+        try
+        {
+            using var scope = isolated.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var migrator = db.GetService<IMigrator>();
+            await migrator.MigrateAsync("AddSessionCreationKey");
+
+            using var client = await ApiClient.Login(isolated);
+            var draft = await ApiClient.CreateSession(client);
+            var uploaded = await CsvImportTests.Upload(client, draft, "Id,Title,SP\nA,First,");
+            var previewId = await CsvImportTests.ApplyMapping(client, draft, uploaded);
+            var confirmed = await ApiClient.CreateSession(client);
+            var confirmedId = await CsvImportTests.Import(client, confirmed);
+
+            await migrator.MigrateAsync();
+            using var stale = await client.PostAsJsonAsync($"/api/v1/sessions/{draft}/csv/import", new { previewId });
+            Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+            Assert.False(await db.Tasks.AnyAsync(task => task.SessionId == draft));
+            using var replay = await client.PostAsJsonAsync($"/api/v1/sessions/{confirmed}/csv/import", new { previewId = confirmedId });
+            Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        }
+        finally { await ((IAsyncLifetime)isolated).DisposeAsync(); }
+    }
+
+    [Fact]
     public async Task NewApplicationHost_RestoresImportedQueueAndConfirmedPoints()
     {
         using var client = await ApiClient.Login(factory);

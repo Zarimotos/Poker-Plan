@@ -22,6 +22,7 @@ public class PartialSummaryTests(TestApiFactory factory) : IClassFixture<TestApi
         using var start = await owner.PostAsync(path + "/start", null);
         start.EnsureSuccessStatusCode();
         var first = imported.GetProperty("tasks")[0].GetProperty("id").GetGuid();
+        await AssertCurrentTask(owner, path, first);
         using var estimate = await owner.PostAsJsonAsync(path + $"/tasks/{first}/estimate", new { storyPoints = 0 });
         estimate.EnsureSuccessStatusCode();
 
@@ -33,6 +34,7 @@ public class PartialSummaryTests(TestApiFactory factory) : IClassFixture<TestApi
 
         var next = await owner.GetFromJsonAsync<JsonElement>(path + "/tasks/current");
         var second = next.GetProperty("task").GetProperty("id").GetGuid();
+        await AssertCurrentTask(owner, path, second);
         Assert.Equal(partial.GetProperty("tasks")[1].GetProperty("id").GetGuid(), second);
         using var last = await owner.PostAsJsonAsync(path + $"/tasks/{second}/estimate", new { storyPoints = 0.5m });
         last.EnsureSuccessStatusCode();
@@ -46,6 +48,20 @@ public class PartialSummaryTests(TestApiFactory factory) : IClassFixture<TestApi
         using var outsider = await ApiClient.Login(factory);
         using var forbidden = await outsider.GetAsync(path + "/summary");
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+    }
+
+    private static async Task AssertCurrentTask(HttpClient client, string path, Guid expected)
+    {
+        var current = await client.GetFromJsonAsync<JsonElement>(path + "/tasks/current");
+        Assert.Equal(expected, current.GetProperty("task").GetProperty("id").GetGuid());
+        Assert.Equal("ESTIMATING", current.GetProperty("task").GetProperty("status").GetString());
+        foreach (var route in new[] { "/tasks", "/summary" })
+        {
+            var result = await client.GetFromJsonAsync<JsonElement>(path + route);
+            var active = Assert.Single(result.GetProperty("tasks").EnumerateArray(),
+                task => task.GetProperty("status").GetString() == "ESTIMATING");
+            Assert.Equal(expected, active.GetProperty("id").GetGuid());
+        }
     }
 
     private static void AssertSummary(JsonElement body, string status, int total, int estimated, decimal points)
