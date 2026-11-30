@@ -11,6 +11,23 @@ namespace PlanningPoker.Api.IntegrationTests;
 public class SessionCreationTests(TestApiFactory factory) : IClassFixture<TestApiFactory>
 {
     [Fact]
+    public async Task AllowedOriginCanReadCreatedSessionLocation()
+    {
+        const string origin = "http://localhost:5173";
+        using var owner = await ApiClient.Login(factory);
+        using var configured = factory.WithWebHostBuilder(builder => builder.UseSetting("Cors:AllowedOrigins:0", origin));
+        using var client = configured.CreateClient();
+        client.DefaultRequestHeaders.Authorization = owner.DefaultRequestHeaders.Authorization;
+        client.DefaultRequestHeaders.Add("Origin", origin);
+        using var response = await client.PostAsJsonAsync("/api/v1/sessions", new { name = "Sprint" });
+        var id = await CreatedId(response);
+        Assert.Equal($"/api/v1/sessions/{id}", response.Headers.Location?.OriginalString);
+        Assert.Equal(origin, Assert.Single(response.Headers.GetValues("Access-Control-Allow-Origin")));
+        Assert.Contains("Location", response.Headers.GetValues("Access-Control-Expose-Headers")
+            .SelectMany(value => value.Split(',', StringSplitOptions.TrimEntries)), StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task GetSession_DatabaseConnectionFailureReturnsServiceUnavailable()
     {
         using var owner = await ApiClient.Login(factory);
