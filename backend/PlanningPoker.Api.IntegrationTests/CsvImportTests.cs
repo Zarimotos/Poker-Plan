@@ -42,6 +42,24 @@ public class CsvImportTests(TestApiFactory factory) : IClassFixture<TestApiFacto
     }
 
     [Fact]
+    public async Task MappingRequiresExplicitIndexEvenForFirstColumn()
+    {
+        using var owner = await ApiClient.Login(factory);
+        var session = await ApiClient.CreateSession(owner);
+        var previewId = await Upload(owner, session, "Id,Title,SP\nA,First,");
+        object[] mapping = [new { role = "TASK_ID" }, Mapping[1], Mapping[2]];
+        var path = $"/api/v1/sessions/{session}/csv/preview";
+        using var missing = await owner.PutAsJsonAsync(path, new { previewId, mapping });
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+
+        mapping[0] = new { columnIndex = 0, role = "TASK_ID" };
+        using var valid = await owner.PutAsJsonAsync(path, new { previewId, mapping });
+        Assert.Equal(HttpStatusCode.OK, valid.StatusCode);
+        var preview = await valid.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("A", preview.GetProperty("tasks")[0].GetProperty("externalId").GetString());
+    }
+
+    [Fact]
     public async Task MixedRows_ImportAllValid_IgnoreOldPoints_KeepMappingAndSource()
     {
         using var client = await ApiClient.Login(factory);

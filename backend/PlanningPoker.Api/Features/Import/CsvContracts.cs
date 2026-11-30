@@ -1,8 +1,10 @@
+using System.Text.Json.Serialization;
+
 namespace PlanningPoker.Api.Features.Import;
 
 public record CsvRow(int RowNumber, string[] Values);
 public record CsvDocument(string[] Headers, List<CsvRow> Rows);
-public record ColumnMapping(int ColumnIndex, string Role, string? AttributeName = null);
+public record ColumnMapping([property: JsonRequired] int ColumnIndex, string Role, string? AttributeName = null);
 public record MappingRequest(Guid PreviewId, List<ColumnMapping> Mapping);
 public record ConfirmImportRequest(Guid PreviewId);
 public record RowError(string Field, string Message, string? SourceColumn = null, int? ColumnIndex = null);
