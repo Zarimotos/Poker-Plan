@@ -21,25 +21,28 @@ export function useSessionSummary(sessionId: string | undefined) {
     mutationKey: [...scope.key, "complete"],
     mutationFn: async () => {
       try {
-        const result = await scope.command((token, id, session) => {
-          const snapshot = summary.requireData();
-          if (
-            session.status !== "COMPLETED" &&
-            (session.status !== "IN_PROGRESS" ||
-              snapshot.totalTasks === 0 ||
-              snapshot.estimatedTasks !== snapshot.totalTasks)
-          ) {
-            throw new ApiError(
-              "client",
-              "UNFINISHED_TASKS",
-              "Сначала завершите оценку всех задач.",
-            );
-          }
-          return workflowApi.complete(token, id);
-        });
-        scope.updateSession(result);
-        void scope.refreshRelated(["summary", "queue", "current"], false);
-        return result;
+        return await scope.command(
+          (token, id, session) => {
+            const snapshot = summary.requireData();
+            if (
+              session.status !== "COMPLETED" &&
+              (session.status !== "IN_PROGRESS" ||
+                snapshot.totalTasks === 0 ||
+                snapshot.estimatedTasks !== snapshot.totalTasks)
+            ) {
+              throw new ApiError(
+                "client",
+                "UNFINISHED_TASKS",
+                "Сначала завершите оценку всех задач.",
+              );
+            }
+            return workflowApi.complete(token, id);
+          },
+          (result) => {
+            scope.updateSession(result);
+            void scope.refreshRelated(["summary", "queue", "current"], false);
+          },
+        );
       } catch (error) {
         if (
           isTemporaryFailure(error) ||

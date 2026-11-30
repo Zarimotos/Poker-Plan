@@ -1,15 +1,15 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../api/client/error";
 import { sessionIdSchema, sessionsApi } from "../../api/sessions/sessions";
-import type { Session } from "../../api/sessions/sessions";
 import { useAuthContext } from "../auth/auth-context";
 import {
-  discardSessionResources,
+  denySession,
   readSnapshot,
+  sessionAccessChanged,
   sessionKey,
   snapshotState,
 } from "./session-queries";
-import type { Snapshot } from "./session-queries";
+import type { SessionSnapshot } from "./session-queries";
 
 export type { Session, SessionStatus } from "../../api/sessions/sessions";
 
@@ -26,15 +26,23 @@ export function useSession(sessionId: string | undefined) {
   const id = parsed.success ? parsed.data.toLowerCase() : undefined;
   const enabled = auth.status === "authenticated" && id !== undefined;
   const key = sessionKey(auth.user?.id, id);
-  const query = useQuery<Snapshot<Session>, ApiError>({
+  const query = useQuery<SessionSnapshot, ApiError>({
     queryKey: key,
     queryFn: async ({ signal }) => {
       if (!id) throw invalidId;
+      const previous = queryClient.getQueryData<SessionSnapshot>(key);
       const result = await readSnapshot(() =>
         runAsHost((token) => sessionsApi.get(token, id, signal)),
       );
-      if (result.denied) discardSessionResources(queryClient, key);
-      return result;
+      signal.throwIfAborted();
+      if (
+        queryClient.getQueryData<SessionSnapshot>(key)?.access !==
+        previous?.access
+      )
+        throw sessionAccessChanged();
+      if (result.denied)
+        return denySession(queryClient, key, result.denied, false);
+      return { ...result, access: previous?.access ?? Symbol() };
     },
     enabled,
   });

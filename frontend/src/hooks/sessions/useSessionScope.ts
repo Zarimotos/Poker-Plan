@@ -4,13 +4,14 @@ import type { Session } from "../../api/sessions/sessions";
 import { sessionIdSchema } from "../../api/sessions/sessions";
 import { useAuthContext } from "../auth/auth-context";
 import {
-  discardSessionResources,
+  denySession,
   readSnapshot,
   requireFresh,
+  sessionAccessChanged,
   sessionKey,
   snapshotState,
 } from "./session-queries";
-import type { Snapshot } from "./session-queries";
+import type { SessionSnapshot, Snapshot } from "./session-queries";
 import { useSession } from "./useSession";
 
 type Resource = "queue" | "current" | "summary";
@@ -28,14 +29,24 @@ export function useSessionScope(sessionId: string | undefined) {
       error instanceof ApiError &&
       (error.status === 403 || error.code === "SESSION_NOT_FOUND")
     ) {
-      void queryClient.cancelQueries({ queryKey: key, exact: true });
-      queryClient.setQueryData<Snapshot<Session>>(key, { denied: error });
-      discardSessionResources(queryClient, key);
+      denySession(queryClient, key, error);
     }
+  }
+
+  function captureAccess() {
+    const snapshot = queryClient.getQueryData<SessionSnapshot>(key);
+    requireFresh(snapshot, null);
+    return () => {
+      const current = queryClient.getQueryData<SessionSnapshot>(key);
+      if (!current?.data || current.access !== snapshot?.access) {
+        throw sessionAccessChanged();
+      }
+    };
   }
 
   async function command<T>(
     operation: (token: string, id: string, session: Session) => Promise<T>,
+    commit?: (result: T) => void,
   ) {
     if (!hostId || !id)
       throw new ApiError(
@@ -43,17 +54,23 @@ export function useSessionScope(sessionId: string | undefined) {
         "SESSION_NOT_READY",
         "Откройте доступную сессию.",
       );
-    const entry = queryClient.getQueryState<Snapshot<Session>, ApiError>(key);
-    const current = requireFresh(
+    const entry = queryClient.getQueryState<SessionSnapshot, ApiError>(key);
+    const current = requireFresh<Session>(
       entry?.isInvalidated ? undefined : entry?.data,
       entry?.error ?? null,
     );
+    const assertAccess = captureAccess();
+    let result: T;
     try {
-      return await runAsHost((token) => operation(token, id, current));
+      result = await runAsHost((token) => operation(token, id, current));
     } catch (error) {
+      assertAccess();
       markAccessFailure(error);
       throw error;
     }
+    assertAccess();
+    commit?.(result);
+    return result;
   }
 
   function refreshRelated(
@@ -72,8 +89,13 @@ export function useSessionScope(sessionId: string | undefined) {
   }
 
   function updateSession(data: Session) {
+    const snapshot = queryClient.getQueryData<SessionSnapshot>(key);
+    if (!snapshot?.data) throw sessionAccessChanged();
     void queryClient.cancelQueries({ queryKey: key, exact: true });
-    queryClient.setQueryData<Snapshot<Session>>(key, { data });
+    queryClient.setQueryData<SessionSnapshot>(key, {
+      data,
+      access: snapshot.access,
+    });
   }
 
   return {
@@ -81,6 +103,7 @@ export function useSessionScope(sessionId: string | undefined) {
     hostId,
     key,
     session,
+    captureAccess,
     command,
     markAccessFailure,
     queryClient,
@@ -105,6 +128,7 @@ export function useSessionResource<T>(
     markAccessFailure,
     queryClient,
     refreshRelated,
+    captureAccess,
   } = scope;
   const resourceKey = [...key, resource];
   const enabled = !!id && !!hostId && !!session.data && active;
@@ -118,9 +142,13 @@ export function useSessionResource<T>(
             "INVALID_SESSION_ID",
             "Укажите корректный UUID сессии.",
           );
+        const assertAccess = captureAccess();
         try {
-          return await runAsHost((token) => load(token, id, signal));
+          const result = await runAsHost((token) => load(token, id, signal));
+          assertAccess();
+          return result;
         } catch (error) {
+          assertAccess();
           markAccessFailure(error);
           if (
             error instanceof ApiError &&

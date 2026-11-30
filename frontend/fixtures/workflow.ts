@@ -47,12 +47,12 @@ export const tasks: [SessionTask, SessionTask] = [
 
 export const emptyQueue: TaskQueue = { totalTasks: 0, tasks: [] };
 export const partialQueue: TaskQueue = { totalTasks: tasks.length, tasks };
-export const currentTask: CurrentTask = {
+export const currentTask = {
   state: "ready",
   task: tasks[1],
   progress: { current: 2, total: 2 },
   storyPointScale: [0, 0.5, 1, 2, 3, 5, 8, 13, 20, 40, 100],
-};
+} satisfies CurrentTask;
 
 export const partialSummary: SessionSummary = {
   sessionId: session.id,
@@ -78,13 +78,15 @@ export const completedSummary: SessionSummary = {
 };
 
 export const demoCsv =
-  "Задача,Задача,SP,,,Теги\nDEMO-17,Сверить список задач,old,,A,inbox\nDEMO-25,Подготовить отчёт,,,,\nDEMO-25,,,,,\n";
+  "Задача,Задача,SP,,   , Теги \nDEMO-17,Сверить список задач,old,,A,inbox\nDEMO-25,Подготовить отчёт,,,,\nDEMO-25,,,,,\n";
 export const csvUpload: CsvUpload = {
   previewId: "fd515e5c-e943-4ec7-9ce1-4e9dec8f4908",
-  columns: ["Задача", "Задача", "SP", "", "", "Теги"].map((name, index) => ({
-    index,
-    name,
-  })),
+  columns: ["Задача", "Задача", "SP", "", "   ", " Теги "].map(
+    (name, index) => ({
+      index,
+      name,
+    }),
+  ),
   totalRows: 3,
 };
 export const csvMapping: ColumnMapping[] = [
@@ -95,7 +97,7 @@ export const csvMapping: ColumnMapping[] = [
   { columnIndex: 5, role: "TAGS" },
 ];
 export const csvPreview: CsvPreview = {
-  previewId: csvUpload.previewId,
+  previewId: "aa0d28ca-353f-4545-9e7a-fc64a07fa295",
   totalRows: 3,
   validTasks: 2,
   invalidRows: 1,
@@ -140,4 +142,9 @@ export const csvPreview: CsvPreview = {
       ],
     },
   ],
+};
+
+export const csvRemappedPreview: CsvPreview = {
+  ...csvPreview,
+  previewId: "36d56971-6a0c-41b9-a6ac-35449857a889",
 };

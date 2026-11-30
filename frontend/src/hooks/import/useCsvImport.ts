@@ -121,6 +121,7 @@ export function useCsvImport(sessionId: string | undefined) {
         "CSV_PENDING",
         "Дождитесь завершения операции импорта.",
       );
+    const assertAccess = scope.captureAccess();
     const controller = new AbortController();
     const action = { scopeId, controller };
     active.current = action;
@@ -128,28 +129,40 @@ export function useCsvImport(sessionId: string | undefined) {
     try {
       const response = await perform(controller.signal);
       controller.signal.throwIfAborted();
+      assertAccess();
       if (active.current === action) update(response.draft, null);
+      if (operation === "confirm")
+        void scope.refreshRelated(["queue", "summary"]);
       return response.result;
     } catch (error) {
       if (controller.signal.aborted || active.current !== action) throw error;
+      let caught = error;
+      try {
+        assertAccess();
+      } catch (accessError) {
+        caught = accessError;
+      }
       const failure =
-        error instanceof ApiError
-          ? error
+        caught instanceof ApiError
+          ? caught
           : new ApiError(
               "client",
               "CSV_FAILED",
               "Не удалось выполнить операцию импорта.",
             );
+      const stale = failure.status === 409 && failure.code === "STALE_PREVIEW";
       let next = initial;
       if (
-        failure.code === "STALE_PREVIEW" ||
-        failure.code === "ALREADY_IMPORTED"
+        stale ||
+        failure.code === "ALREADY_IMPORTED" ||
+        failure.code === "SESSION_ACCESS_CHANGED"
       )
         next = empty;
       if (operation === "confirm" && isOutcomeUncertain(failure)) {
         next = { ...initial, confirmationUncertain: true };
       }
       if (
+        stale ||
         failure.code === "ALREADY_IMPORTED" ||
         (operation === "confirm" && isOutcomeUncertain(failure))
       ) {
@@ -249,19 +262,20 @@ export function useCsvImport(sessionId: string | undefined) {
           requireImportable(session.status);
           return csvApi.validate(token, id, file.previewId, mapping, signal);
         });
-        if (result.previewId !== file.previewId)
-          throw new ApiError(
-            "invalid-response",
-            "INVALID_API_RESPONSE",
-            "Сервер вернул другой предпросмотр.",
-          );
-        return { result, draft: { ...draft, preview: result } };
+        return {
+          result,
+          draft: {
+            ...draft,
+            file: { ...file, previewId: result.previewId },
+            preview: result,
+          },
+        };
       });
     },
-    async confirm() {
-      const imported = await run("confirm", draft, async (signal) => {
-        const file = requireDraft();
-        if (!draft.preview || draft.preview.validTasks === 0)
+    confirm() {
+      return run("confirm", draft, async (signal) => {
+        const { preview } = draft;
+        if (!preview || preview.validTasks === 0)
           throw new ApiError(
             "client",
             "NO_VALID_TASKS",
@@ -269,12 +283,10 @@ export function useCsvImport(sessionId: string | undefined) {
           );
         const result = await scope.command((token, id, session) => {
           if (!draft.confirmationUncertain) requireImportable(session.status);
-          return csvApi.confirm(token, id, file.previewId, signal);
+          return csvApi.confirm(token, id, preview.previewId, signal);
         });
         return { result, draft: empty };
       });
-      void scope.refreshRelated(["queue", "summary"]);
-      return imported;
     },
     cancel() {
       return run("cancel", draft, async (signal) => {

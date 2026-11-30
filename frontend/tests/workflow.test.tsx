@@ -6,7 +6,9 @@ import { hostProfile, sessionFixtures } from "../fixtures/host";
 import {
   csvMapping,
   csvPreview,
+  csvRemappedPreview,
   csvUpload,
+  completedSummary,
   currentTask,
   demoCsv,
   emptyQueue,
@@ -18,6 +20,7 @@ import { AuthProvider } from "../src/hooks/auth/AuthProvider";
 import { writeHostCredentials } from "../src/hooks/auth/host-session-storage";
 import { useCsvImport } from "../src/hooks/import/useCsvImport";
 import { useSession } from "../src/hooks/sessions/useSession";
+import { useSessionSummary } from "../src/hooks/sessions/useSessionSummary";
 import { useTaskQueue } from "../src/hooks/sessions/useTaskQueue";
 import { useVoting } from "../src/hooks/sessions/useVoting";
 
@@ -49,23 +52,45 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("сбрасывает проверку при смене назначения, повторно подтверждает тот же previewId и получает серверную очередь", async () => {
+function stalePreview() {
+  return Response.json(
+    {
+      code: "STALE_PREVIEW",
+      message: "Предпросмотр отсутствует или заменён. Загрузите файл заново.",
+    },
+    { status: 409 },
+  );
+}
+
+it("заменяет previewId при каждой разметке и подтверждает последнюю версию повторно без дублей", async () => {
   let confirms = 0;
   let imported = false;
+  let currentId = csvUpload.previewId;
+  const previews = [csvPreview, csvRemappedPreview];
   const fetch = vi.fn<typeof globalThis.fetch>(async (input, options) => {
     const path = new URL(String(input)).pathname;
     if (path.endsWith("/auth/me")) return Response.json(hostProfile);
     if (path.endsWith("/tasks"))
       return Response.json(imported ? partialQueue : emptyQueue);
-    if (path.endsWith("/csv/preview"))
-      return Response.json(options?.method === "PUT" ? csvPreview : csvUpload);
+    if (path.endsWith("/csv/preview")) {
+      if (options?.method !== "PUT") return Response.json(csvUpload);
+      if (JSON.parse(String(options.body)).previewId !== currentId)
+        return stalePreview();
+      const preview = previews.shift();
+      if (!preview) throw new Error("Unexpected mapping request");
+      currentId = preview.previewId;
+      return Response.json(preview);
+    }
     if (path.endsWith("/csv/import")) {
-      if (++confirms === 1)
+      if (JSON.parse(String(options?.body)).previewId !== currentId)
+        return stalePreview();
+      if (++confirms === 1) {
+        imported = true;
         return Response.json(
           { code: "CSV_TIMEOUT", message: "Повторите" },
           { status: 504 },
         );
-      imported = true;
+      }
       return Response.json({ importedCount: 2, alreadyImported: true });
     }
     return Response.json(imported ? sessionFixtures.TASKS_IMPORTED : session);
@@ -82,13 +107,16 @@ it("сбрасывает проверку при смене назначения
   expect(result.current.csv.file?.columns[0]?.name).toBe(
     result.current.csv.file?.columns[1]?.name,
   );
+  expect(result.current.csv.file?.columns[5]?.name).toBe(" Теги ");
   act(() => result.current.csv.setMapping(csvMapping));
   await act(async () => {
     await result.current.csv.validate();
   });
   expect(result.current.csv.preview?.invalidRows).toBe(1);
+  expect(result.current.csv.file?.previewId).toBe(csvPreview.previewId);
   act(() => result.current.csv.setMapping(csvMapping.slice(0, 3)));
   expect(result.current.csv.preview).toBeNull();
+  expect(result.current.csv.file?.previewId).toBe(csvPreview.previewId);
   expect(result.current.csv.canConfirm).toBe(false);
   await act(async () => {
     await expect(result.current.csv.confirm()).rejects.toMatchObject({
@@ -99,6 +127,9 @@ it("сбрасывает проверку при смене назначения
   await act(async () => {
     await result.current.csv.validate();
   });
+  expect(result.current.csv.preview?.previewId).toBe(
+    csvRemappedPreview.previewId,
+  );
   expect(result.current.queue.data?.totalTasks).toBe(0);
   await act(async () => {
     await expect(result.current.csv.confirm()).rejects.toMatchObject({
@@ -106,11 +137,13 @@ it("сбрасывает проверку при смене назначения
     });
   });
   await waitFor(() => expect(result.current.csv.canConfirm).toBe(true));
+  await waitFor(() => expect(result.current.queue.data?.totalTasks).toBe(2));
   expect(result.current.csv.confirmationUncertain).toBe(true);
   expect(result.current.csv.canEdit).toBe(false);
   await act(async () => {
     await expect(result.current.csv.confirm()).resolves.toMatchObject({
       importedCount: 2,
+      alreadyImported: true,
     });
   });
   await waitFor(() => expect(result.current.queue.data?.totalTasks).toBe(2));
@@ -119,9 +152,123 @@ it("сбрасывает проверку при смене назначения
     .filter(([url]) => String(url).endsWith("/csv/import"))
     .map(([, options]) => options?.body);
   expect(bodies).toEqual(
-    Array(2).fill(JSON.stringify({ previewId: csvUpload.previewId })),
+    Array(2).fill(JSON.stringify({ previewId: csvRemappedPreview.previewId })),
   );
+  const mappingIds = fetch.mock.calls
+    .filter(([, options]) => options?.method === "PUT")
+    .map(([, options]) => JSON.parse(String(options?.body)).previewId);
+  expect(mappingIds).toEqual([csvUpload.previewId, csvPreview.previewId]);
 });
+
+async function mappedDraft() {
+  const view = renderHook(
+    () => ({ csv: useCsvImport(session.id), session: useSession(session.id) }),
+    { wrapper: wrapper() },
+  );
+  const { result } = view;
+  await waitFor(() => expect(result.current.csv.canEdit).toBe(true));
+  await act(async () => {
+    await result.current.csv.upload(file);
+  });
+  act(() => result.current.csv.setMapping(csvMapping));
+  await act(async () => {
+    await result.current.csv.validate();
+  });
+  return view;
+}
+
+it("отменяет разметку по последнему ID, даже если локальные изменения скрыли предпросмотр", async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async (input, options) => {
+    const path = new URL(String(input)).pathname;
+    if (path.endsWith("/auth/me")) return Response.json(hostProfile);
+    if (path.endsWith("/csv/preview"))
+      return Response.json(options?.method === "PUT" ? csvPreview : csvUpload);
+    if (options?.method === "DELETE") {
+      return path.endsWith("/" + csvPreview.previewId)
+        ? new Response(null, { status: 204 })
+        : stalePreview();
+    }
+    return Response.json(session);
+  });
+  vi.stubGlobal("fetch", fetch);
+  const { result } = await mappedDraft();
+  act(() => result.current.csv.setMapping(csvMapping.slice(0, 3)));
+  expect(result.current.csv.preview).toBeNull();
+  await act(async () => {
+    await result.current.csv.cancel();
+  });
+  expect(result.current.csv).toMatchObject({
+    stage: "select",
+    file: null,
+    error: null,
+  });
+  expect(
+    fetch.mock.calls.filter(([, options]) => options?.method === "DELETE"),
+  ).toHaveLength(1);
+});
+
+it.each(["validate", "confirm", "cancel"] as const)(
+  "сбрасывает устаревший черновик после 409 на %s",
+  async (operation) => {
+    let changedElsewhere = false;
+    let conflicts = 0;
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input, options) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/auth/me")) return Response.json(hostProfile);
+      if (options?.method === "POST" && path.endsWith("/csv/preview")) {
+        return Response.json(
+          changedElsewhere
+            ? { ...csvUpload, previewId: csvRemappedPreview.previewId }
+            : csvUpload,
+        );
+      }
+      if (path.includes("/csv/")) {
+        if (!changedElsewhere) return Response.json(csvPreview);
+        conflicts++;
+        return stalePreview();
+      }
+      return Response.json(
+        changedElsewhere && operation === "confirm"
+          ? sessionFixtures.TASKS_IMPORTED
+          : session,
+      );
+    });
+    vi.stubGlobal("fetch", fetch);
+    const { result } = await mappedDraft();
+    changedElsewhere = true;
+    await act(async () => {
+      await expect(result.current.csv[operation]()).rejects.toMatchObject({
+        status: 409,
+        code: "STALE_PREVIEW",
+      });
+    });
+    expect(result.current.csv).toMatchObject({
+      stage: "select",
+      file: null,
+      mapping: [],
+      preview: null,
+      canConfirm: false,
+      confirmationUncertain: false,
+      error: { status: 409, code: "STALE_PREVIEW" },
+    });
+    expect(conflicts).toBe(1);
+    if (operation === "confirm") {
+      await waitFor(() =>
+        expect(result.current.session.data?.status).toBe("TASKS_IMPORTED"),
+      );
+      expect(result.current.csv.canEdit).toBe(false);
+    } else {
+      await waitFor(() => expect(result.current.csv.canEdit).toBe(true));
+      await act(async () => {
+        await result.current.csv.upload(file);
+      });
+      expect(result.current.csv.file?.previewId).toBe(
+        csvRemappedPreview.previewId,
+      );
+      expect(result.current.csv.preview).toBeNull();
+    }
+  },
+);
 
 it("отменяет незавершённое чтение CSV при смене сессии и не показывает его поздний результат", async () => {
   const nextId = "918910d3-affa-43b5-b1cc-5a2ef5f5630d";
@@ -206,7 +353,7 @@ it("превращает NO_PENDING_TASKS в состояние итогов и 
   ).toBe(false);
 });
 
-it("после неопределённого подтверждения позволяет повторить только исходный SP", async () => {
+it("после неопределённого подтверждения и обновления позволяет повторить только исходный SP", async () => {
   const confirmed = { ...tasks[1], finalStoryPoints: 0, status: "ESTIMATED" };
   let submitted = 0;
   const fetch = vi.fn<typeof globalThis.fetch>(async (input, options) => {
@@ -228,9 +375,10 @@ it("после неопределённого подтверждения поз�
     return Response.json(sessionFixtures.IN_PROGRESS);
   });
   vi.stubGlobal("fetch", fetch);
-  const { result } = renderHook(() => useVoting(session.id), {
+  const initial = renderHook(() => useVoting(session.id), {
     wrapper: wrapper(),
   });
+  const result = initial.result;
   await waitFor(() => expect(result.current.canEstimate).toBe(true));
 
   const taskId = tasks[1].id;
@@ -245,19 +393,32 @@ it("после неопределённого подтверждения поз�
       retryStoryPoints: 0,
     }),
   );
+  initial.unmount();
+  const reloaded = renderHook(() => useVoting(session.id), {
+    wrapper: wrapper(),
+  }).result;
+  await waitFor(() =>
+    expect(reloaded.current).toMatchObject({
+      canEstimate: true,
+      selectedStoryPoints: 0,
+      retryStoryPoints: 0,
+    }),
+  );
+  expect(submitted).toBe(1);
   await act(async () => {
     await expect(
-      result.current.confirmEstimate({ taskId, storyPoints: 0.5 }),
+      reloaded.current.confirmEstimate({ taskId, storyPoints: 0.5 }),
     ).rejects.toMatchObject({ code: "ESTIMATE_RETRY_REQUIRED" });
   });
   await act(async () => {
     await expect(
-      result.current.confirmEstimate({ taskId, storyPoints: 0 }),
+      reloaded.current.confirmEstimate({ taskId, storyPoints: 0 }),
     ).resolves.toMatchObject({
       hasNextTask: false,
       task: { finalStoryPoints: 0 },
     });
   });
+  expect(reloaded.current.selectedStoryPoints).toBeNull();
   const writes = fetch.mock.calls.filter(
     ([, options]) => options?.method === "POST",
   );
@@ -265,3 +426,142 @@ it("после неопределённого подтверждения поз�
     Array(2).fill('{"storyPoints":0}'),
   );
 });
+
+it("восстанавливает выбранный ноль без отправки, изолирует аккаунт и сбрасывает черновик при смене задачи", async () => {
+  let current = currentTask;
+  let profile = hostProfile;
+  const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+    const path = new URL(String(input)).pathname;
+    if (path.endsWith("/auth/me")) return Response.json(profile);
+    if (path.endsWith("/tasks/current")) return Response.json(current);
+    return Response.json(sessionFixtures.IN_PROGRESS);
+  });
+  vi.stubGlobal("fetch", fetch);
+  const mount = () =>
+    renderHook(() => useVoting(session.id), { wrapper: wrapper() });
+  const first = mount();
+  await waitFor(() => expect(first.result.current.canEstimate).toBe(true));
+  act(() => first.result.current.selectStoryPoints(0));
+  expect(first.result.current.selectedStoryPoints).toBe(0);
+  first.unmount();
+
+  profile = { ...hostProfile, id: "bb4d68e2-c797-4783-9c1a-6c912d388480" };
+  const other = mount();
+  await waitFor(() => expect(other.result.current.canEstimate).toBe(true));
+  expect(other.result.current.selectedStoryPoints).toBeNull();
+  other.unmount();
+
+  profile = hostProfile;
+  const restored = mount();
+  await waitFor(() =>
+    expect(restored.result.current.selectedStoryPoints).toBe(0),
+  );
+  expect(restored.result.current.retryStoryPoints).toBeUndefined();
+  expect(
+    fetch.mock.calls.some(([, options]) => options?.method === "POST"),
+  ).toBe(false);
+  current = {
+    ...currentTask,
+    task: { ...tasks[0], finalStoryPoints: null, status: "ESTIMATING" },
+  };
+  await act(async () => {
+    await restored.result.current.refresh();
+  });
+  await waitFor(() => {
+    expect(restored.result.current.current).toMatchObject({
+      task: { id: tasks[0].id },
+    });
+    expect(restored.result.current.selectedStoryPoints).toBeNull();
+    expect(
+      Object.keys(sessionStorage).filter((name) =>
+        name.startsWith("planning-poker.host-estimate"),
+      ),
+    ).toHaveLength(0);
+  });
+});
+
+it.each([
+  { action: "start", deniedStatus: 403, restoreAccess: false },
+  { action: "complete", deniedStatus: 404, restoreAccess: true },
+] as const)(
+  "отбрасывает поздний успех $action после отказа $deniedStatus",
+  async ({ action, deniedStatus, restoreAccess }) => {
+    const initialStatus = action === "start" ? "TASKS_IMPORTED" : "IN_PROGRESS";
+    const lateStatus = action === "start" ? "IN_PROGRESS" : "COMPLETED";
+    let denied = false;
+    let settle: ((response: Response) => void) | undefined;
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input, options) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/auth/me")) return Response.json(hostProfile);
+      if (path.endsWith("/summary"))
+        return Response.json({ ...completedSummary, status: initialStatus });
+      if (options?.method === "POST")
+        return new Promise<Response>((resolve) => {
+          settle = resolve;
+        });
+      if (denied) {
+        return Response.json(
+          {
+            code: deniedStatus === 403 ? "OWNER_REQUIRED" : "SESSION_NOT_FOUND",
+            message: "Недоступно",
+          },
+          { status: deniedStatus },
+        );
+      }
+      return Response.json(sessionFixtures[initialStatus]);
+    });
+    vi.stubGlobal("fetch", fetch);
+    const { result } = renderHook(
+      () => ({
+        session: useSession(session.id),
+        voting: useVoting(session.id),
+        summary: useSessionSummary(session.id),
+      }),
+      { wrapper: wrapper() },
+    );
+    await waitFor(() =>
+      expect(
+        action === "start"
+          ? result.current.voting.canStart
+          : result.current.summary.canComplete,
+      ).toBe(true),
+    );
+    let outcome: Promise<unknown> | undefined;
+    act(() => {
+      const pending =
+        action === "start"
+          ? result.current.voting.start()
+          : result.current.summary.complete();
+      outcome = pending.catch((error: unknown) => error);
+    });
+    await waitFor(() => expect(settle).toBeTypeOf("function"));
+
+    denied = true;
+    await act(async () => {
+      await expect(result.current.session.refresh()).rejects.toMatchObject({
+        status: deniedStatus,
+      });
+    });
+    await waitFor(() => expect(result.current.session.data).toBeUndefined());
+
+    if (restoreAccess) {
+      denied = false;
+      await act(async () => {
+        await result.current.session.refresh();
+      });
+      await waitFor(() =>
+        expect(result.current.session.data?.status).toBe(initialStatus),
+      );
+    }
+
+    await act(async () => {
+      settle?.(Response.json(sessionFixtures[lateStatus]));
+      await expect(outcome).resolves.toMatchObject({
+        code: "SESSION_ACCESS_CHANGED",
+      });
+    });
+    expect(result.current.session.data?.status).toBe(
+      restoreAccess ? initialStatus : undefined,
+    );
+  },
+);

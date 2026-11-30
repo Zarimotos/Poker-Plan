@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import type { Session } from "../../api/sessions/sessions";
 import {
   ApiError,
   isTemporaryFailure,
@@ -8,19 +9,36 @@ import {
 export type Snapshot<T> =
   { data: T; denied?: never } | { data?: never; denied: ApiError };
 
+export type SessionSnapshot = Snapshot<Session> & { access: symbol };
+
 export const sessionKey = (
   hostId: string | undefined,
   id: string | undefined,
 ) => ["host", hostId, "sessions", id] as const;
 
-export function discardSessionResources(
+export function sessionAccessChanged() {
+  return new ApiError(
+    "client",
+    "SESSION_ACCESS_CHANGED",
+    "Доступ к сессии изменился. Обновите данные.",
+  );
+}
+
+export function denySession(
   queryClient: QueryClient,
   key: ReturnType<typeof sessionKey>,
+  denied: ApiError,
+  cancelRead = true,
 ) {
+  if (cancelRead)
+    void queryClient.cancelQueries({ queryKey: key, exact: true });
+  const snapshot: SessionSnapshot = { denied, access: Symbol() };
+  queryClient.setQueryData(key, snapshot);
   queryClient.removeQueries({
     queryKey: key,
     predicate: (query) => query.queryKey.length > key.length,
   });
+  return snapshot;
 }
 
 export async function readSnapshot<T>(

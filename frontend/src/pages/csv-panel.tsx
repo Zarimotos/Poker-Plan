@@ -21,7 +21,6 @@ export function CsvPanel({ sessionId }: { sessionId: string }) {
       <label>
         Файл CSV
         <input
-          key={csv.file?.previewId ?? csv.stage}
           type="file"
           accept=".csv,text/csv"
           disabled={!csv.canEdit}
@@ -46,7 +45,7 @@ export function CsvPanel({ sessionId }: { sessionId: string }) {
               const mapped = csv.mapping.find(
                 (entry) => entry.columnIndex === column.index,
               );
-              const columnLabel = `${column.index + 1}. ${column.name || "Без заголовка"}`;
+              const columnLabel = `${column.index + 1}. ${column.name.trim() ? column.name : "Без заголовка"}`;
               return (
                 <div key={column.index}>
                   <label>

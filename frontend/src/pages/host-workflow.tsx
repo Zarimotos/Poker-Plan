@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link, Navigate } from "react-router";
 import type { ApiError } from "../api/client/error";
 import { paths } from "../app/paths";
@@ -96,13 +95,16 @@ export function LobbyWorkflow({
 function EstimateForm({
   choices,
   disabled,
+  selection,
+  select,
   submit,
 }: {
   choices: number[];
   disabled: boolean;
+  selection: number | null;
+  select: (storyPoints: number | null) => void;
   submit: (storyPoints: number) => void;
 }) {
-  const [selection, setSelection] = useState<number | null>(null);
   return (
     <form
       onSubmit={(event) => {
@@ -117,7 +119,7 @@ function EstimateForm({
           disabled={disabled}
           onChange={(event) => {
             const value = event.currentTarget.value;
-            setSelection(value === "" ? null : Number(value));
+            select(value === "" ? null : Number(value));
           }}
         >
           <option value="">Выберите карту</option>
@@ -159,6 +161,8 @@ export function EstimateWorkflow({ sessionId }: { sessionId: string }) {
           )}
           <EstimateForm
             key={current.task.id}
+            selection={voting.selectedStoryPoints}
+            select={voting.selectStoryPoints}
             choices={
               voting.retryStoryPoints === undefined
                 ? current.storyPointScale
