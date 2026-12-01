@@ -15,6 +15,7 @@ const labels: Record<ColumnRole, string> = {
 
 export function CsvPanel({ sessionId }: { sessionId: string }) {
   const csv = useCsvImport(sessionId);
+  const preview = csv.preview;
   return (
     <section className="card">
       <div style={{ marginBottom: "0.75rem" }}>
@@ -135,19 +136,21 @@ export function CsvPanel({ sessionId }: { sessionId: string }) {
         </div>
       )}
 
-      {csv.preview && (
+      {(preview || csv.confirmationUncertain) && (
         <div style={{ marginTop: "1.25rem", paddingTop: "1rem", borderTop: "1px solid var(--border-color)" }}>
-          <p style={{ fontWeight: 600, fontSize: "0.9rem", margin: "0 0 0.5rem" }}>
-            Всего строк: {csv.preview.totalRows}. Готовы к импорту:{" "}
-            {csv.preview.validTasks}. Ошибочных: {csv.preview.invalidRows}.
-          </p>
-          {csv.preview.warning && (
-            <p className="alert alert--warning" style={{ marginBottom: "0.75rem" }}>
-              {csv.preview.warning}
+          {preview && (
+            <p style={{ fontWeight: 600, fontSize: "0.9rem", margin: "0 0 0.5rem" }}>
+              Всего строк: {preview.totalRows}. Готовы к импорту:{" "}
+              {preview.validTasks}. Ошибочных: {preview.invalidRows}.
             </p>
           )}
-          <ul style={{ listStyle: "none", padding: 0, margin: "0 0 1rem" }}>
-            {csv.preview.tasks.map((task) => {
+          {preview?.warning && (
+            <p className="alert alert--warning" style={{ marginBottom: "0.75rem" }}>
+              {preview.warning}
+            </p>
+          )}
+          <ul hidden={!preview} style={{ listStyle: "none", padding: 0, margin: "0 0 1rem" }}>
+            {preview?.tasks.map((task) => {
               const hasErrors = task.errors.length > 0;
               return (
                 <li

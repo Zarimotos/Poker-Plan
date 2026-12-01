@@ -104,6 +104,7 @@ it("заменяет previewId при каждой разметке и подт�
   await act(async () => {
     await result.current.csv.upload(file);
   });
+  await waitFor(() => expect(result.current.csv.file).toEqual(csvUpload));
   expect(result.current.csv.file?.columns[0]?.name).toBe(
     result.current.csv.file?.columns[1]?.name,
   );
@@ -112,10 +113,10 @@ it("заменяет previewId при каждой разметке и подт�
   await act(async () => {
     await result.current.csv.validate();
   });
-  expect(result.current.csv.preview?.invalidRows).toBe(1);
+  await waitFor(() => expect(result.current.csv.preview?.invalidRows).toBe(1));
   expect(result.current.csv.file?.previewId).toBe(csvPreview.previewId);
   act(() => result.current.csv.setMapping(csvMapping.slice(0, 3)));
-  expect(result.current.csv.preview).toBeNull();
+  await waitFor(() => expect(result.current.csv.preview).toBeNull());
   expect(result.current.csv.file?.previewId).toBe(csvPreview.previewId);
   expect(result.current.csv.canConfirm).toBe(false);
   await act(async () => {
@@ -127,8 +128,10 @@ it("заменяет previewId при каждой разметке и подт�
   await act(async () => {
     await result.current.csv.validate();
   });
-  expect(result.current.csv.preview?.previewId).toBe(
-    csvRemappedPreview.previewId,
+  await waitFor(() =>
+    expect(result.current.csv.preview?.previewId).toBe(
+      csvRemappedPreview.previewId,
+    ),
   );
   expect(result.current.queue.data?.totalTasks).toBe(0);
   await act(async () => {
@@ -147,7 +150,7 @@ it("заменяет previewId при каждой разметке и подт�
     });
   });
   await waitFor(() => expect(result.current.queue.data?.totalTasks).toBe(2));
-  expect(result.current.csv.preview).toBeNull();
+  await waitFor(() => expect(result.current.csv.preview).toBeNull());
   const bodies = fetch.mock.calls
     .filter(([url]) => String(url).endsWith("/csv/import"))
     .map(([, options]) => options?.body);
@@ -174,6 +177,9 @@ async function mappedDraft() {
   await act(async () => {
     await result.current.csv.validate();
   });
+  await waitFor(() =>
+    expect(result.current.csv.preview?.previewId).toBe(csvPreview.previewId),
+  );
   return view;
 }
 
@@ -193,15 +199,17 @@ it("отменяет разметку по последнему ID, даже е�
   vi.stubGlobal("fetch", fetch);
   const { result } = await mappedDraft();
   act(() => result.current.csv.setMapping(csvMapping.slice(0, 3)));
-  expect(result.current.csv.preview).toBeNull();
+  await waitFor(() => expect(result.current.csv.preview).toBeNull());
   await act(async () => {
     await result.current.csv.cancel();
   });
-  expect(result.current.csv).toMatchObject({
-    stage: "select",
-    file: null,
-    error: null,
-  });
+  await waitFor(() =>
+    expect(result.current.csv).toMatchObject({
+      stage: "select",
+      file: null,
+      error: null,
+    }),
+  );
   expect(
     fetch.mock.calls.filter(([, options]) => options?.method === "DELETE"),
   ).toHaveLength(1);
@@ -242,15 +250,17 @@ it.each(["validate", "confirm", "cancel"] as const)(
         code: "STALE_PREVIEW",
       });
     });
-    expect(result.current.csv).toMatchObject({
-      stage: "select",
-      file: null,
-      mapping: [],
-      preview: null,
-      canConfirm: false,
-      confirmationUncertain: false,
-      error: { status: 409, code: "STALE_PREVIEW" },
-    });
+    await waitFor(() =>
+      expect(result.current.csv).toMatchObject({
+        stage: "select",
+        file: null,
+        mapping: [],
+        preview: null,
+        canConfirm: false,
+        confirmationUncertain: false,
+        error: { status: 409, code: "STALE_PREVIEW" },
+      }),
+    );
     expect(conflicts).toBe(1);
     if (operation === "confirm") {
       await waitFor(() =>
@@ -262,15 +272,17 @@ it.each(["validate", "confirm", "cancel"] as const)(
       await act(async () => {
         await result.current.csv.upload(file);
       });
-      expect(result.current.csv.file?.previewId).toBe(
-        csvRemappedPreview.previewId,
+      await waitFor(() =>
+        expect(result.current.csv.file?.previewId).toBe(
+          csvRemappedPreview.previewId,
+        ),
       );
       expect(result.current.csv.preview).toBeNull();
     }
   },
 );
 
-it("отменяет незавершённое чтение CSV при смене сессии и не показывает его поздний результат", async () => {
+it("завершает загрузку в фоне и сохраняет ответ только для исходной сессии", async () => {
   const nextId = "918910d3-affa-43b5-b1cc-5a2ef5f5630d";
   let late: ((response: Response) => void) | undefined;
   const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
@@ -293,17 +305,198 @@ it("отменяет незавершённое чтение CSV при смен
   await waitFor(() => expect(result.current.canEdit).toBe(true));
   let settled: Promise<unknown> | undefined;
   act(() => {
-    settled = result.current.upload(file).catch((error: unknown) => error);
+    settled = result.current.upload(file);
   });
   await waitFor(() => expect(late).toBeTypeOf("function"));
   rerender({ id: nextId });
   await act(async () => {
     late?.(Response.json(csvUpload));
-    await expect(settled).resolves.toMatchObject({ name: "AbortError" });
+    await expect(settled).resolves.toEqual(csvUpload);
   });
   await waitFor(() => expect(result.current.canEdit).toBe(true));
   expect(result.current.file).toBeNull();
   expect(result.current.stage).toBe("select");
+  rerender({ id: session.id });
+  await waitFor(() => expect(result.current.file).toEqual(csvUpload));
+});
+
+it("хранит строки предпросмотра при размонтировании, а после reload требует новую проверку разметки", async () => {
+  const previews = [csvPreview, csvRemappedPreview];
+  const mappingIds: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof globalThis.fetch>(async (input, options) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/auth/me")) return Response.json(hostProfile);
+      if (path.endsWith("/csv/preview")) {
+        if (options?.method === "PUT") {
+          mappingIds.push(JSON.parse(String(options.body)).previewId);
+          return Response.json(previews.shift());
+        }
+        return Response.json(csvUpload);
+      }
+      return Response.json(session);
+    }),
+  );
+  const mounted = wrapper();
+  const original = renderHook(() => useCsvImport(session.id), {
+    wrapper: mounted,
+  });
+  await waitFor(() => expect(original.result.current.canEdit).toBe(true));
+  await act(async () => {
+    await original.result.current.upload(file);
+  });
+  act(() => original.result.current.setMapping(csvMapping));
+  await act(async () => {
+    await original.result.current.validate();
+  });
+  await waitFor(() =>
+    expect(original.result.current.preview?.previewId).toBe(
+      csvPreview.previewId,
+    ),
+  );
+  const preview = original.result.current.preview;
+  expect(preview?.tasks).toHaveLength(csvPreview.tasks.length);
+  expect(original.result.current.shouldWarnBeforeUnload).toBe(true);
+  const key = `planning-poker.csv-recovery.v1:${hostProfile.id}:${session.id}`;
+  expect(JSON.parse(sessionStorage.getItem(key) ?? "{}")).toEqual({
+    kind: "revalidate",
+    file: { ...csvUpload, previewId: csvPreview.previewId },
+    mapping: csvMapping,
+  });
+  original.unmount();
+
+  const reopened = renderHook(() => useCsvImport(session.id), {
+    wrapper: mounted,
+  });
+  await waitFor(() => expect(reopened.result.current.preview).toEqual(preview));
+  reopened.unmount();
+
+  const reload = renderHook(() => useCsvImport(session.id), {
+    wrapper: wrapper(),
+  });
+  await waitFor(() => expect(reload.result.current.canEdit).toBe(true));
+  expect(reload.result.current).toMatchObject({
+    mapping: csvMapping,
+    preview: null,
+    stage: "mapping",
+    recovery: "revalidate",
+    canConfirm: false,
+  });
+  expect(mappingIds).toEqual([csvUpload.previewId]);
+  await act(async () => {
+    await reload.result.current.validate();
+  });
+  await waitFor(() =>
+    expect(reload.result.current.preview?.previewId).toBe(
+      csvRemappedPreview.previewId,
+    ),
+  );
+  expect(mappingIds).toEqual([csvUpload.previewId, csvPreview.previewId]);
+});
+
+it("после reload повторяет неопределённое подтверждение с прежним ID только для исходного аккаунта", async () => {
+  let host = hostProfile;
+  const requests: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof globalThis.fetch>(async (input, options) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/auth/me")) return Response.json(host);
+      if (path.endsWith("/csv/preview"))
+        return Response.json(
+          options?.method === "PUT" ? csvPreview : csvUpload,
+        );
+      if (path.endsWith("/csv/import")) {
+        requests.push(JSON.parse(String(options?.body)).previewId);
+        return requests.length === 1
+          ? new Response(null, { status: 504 })
+          : Response.json({ importedCount: 2, alreadyImported: true });
+      }
+      return Response.json({ ...session, ownerId: host.id });
+    }),
+  );
+  const original = await mappedDraft();
+  await act(async () => {
+    await expect(original.result.current.csv.confirm()).rejects.toMatchObject({
+      status: 504,
+    });
+  });
+  original.unmount();
+
+  host = { ...hostProfile, id: "918910d3-affa-43b5-b1cc-5a2ef5f5630d" };
+  const otherHost = renderHook(() => useCsvImport(session.id), {
+    wrapper: wrapper(),
+  });
+  await waitFor(() => expect(otherHost.result.current.canEdit).toBe(true));
+  expect(otherHost.result.current.hasDraft).toBe(false);
+  expect(otherHost.result.current.canConfirm).toBe(false);
+  otherHost.unmount();
+
+  host = hostProfile;
+  const sameHost = renderHook(() => useCsvImport(session.id), {
+    wrapper: wrapper(),
+  });
+  await waitFor(() => expect(sameHost.result.current.canConfirm).toBe(true));
+  expect(sameHost.result.current).toMatchObject({
+    recovery: "confirm",
+    preview: null,
+    canEdit: false,
+  });
+  await act(async () => {
+    await expect(sameHost.result.current.confirm()).resolves.toMatchObject({
+      alreadyImported: true,
+    });
+  });
+  await waitFor(() => expect(sameHost.result.current.hasDraft).toBe(false));
+  expect(requests).toEqual([csvPreview.previewId, csvPreview.previewId]);
+  expect(
+    sessionStorage.getItem(
+      `planning-poker.csv-recovery.v1:${hostProfile.id}:${session.id}`,
+    ),
+  ).toBeNull();
+});
+
+it("после неопределённой разметки требует повторной загрузки и не подтверждает прежнюю версию", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof globalThis.fetch>(async (input, options) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/auth/me")) return Response.json(hostProfile);
+      if (path.endsWith("/csv/preview"))
+        return options?.method === "PUT"
+          ? Response.json(
+              { code: "CSV_TIMEOUT", message: "Таймаут" },
+              { status: 504 },
+            )
+          : Response.json(csvUpload);
+      return Response.json(session);
+    }),
+  );
+  const original = renderHook(() => useCsvImport(session.id), {
+    wrapper: wrapper(),
+  });
+  await waitFor(() => expect(original.result.current.canEdit).toBe(true));
+  await act(async () => {
+    await original.result.current.upload(file);
+  });
+  act(() => original.result.current.setMapping(csvMapping));
+  await act(async () => {
+    await expect(original.result.current.validate()).rejects.toMatchObject({
+      code: "CSV_TIMEOUT",
+    });
+  });
+  original.unmount();
+  const reload = renderHook(() => useCsvImport(session.id), {
+    wrapper: wrapper(),
+  });
+  await waitFor(() => expect(reload.result.current.canEdit).toBe(true));
+  expect(reload.result.current).toMatchObject({
+    stage: "select",
+    recovery: "restart",
+    preview: null,
+    canConfirm: false,
+  });
 });
 
 it("превращает NO_PENDING_TASKS в состояние итогов и блокирует команду по недоступному снимку", async () => {

@@ -1,6 +1,7 @@
 import { Link, Navigate } from "react-router";
 import type { ApiError } from "../api/client/error";
 import { paths } from "../app/paths";
+import { useAppReturn } from "../app/useAppReturn";
 import type { Session } from "../api/sessions/sessions";
 import type { SessionTask } from "../api/sessions/workflow";
 import { useTaskQueue } from "../hooks/sessions/useTaskQueue";
@@ -128,7 +129,11 @@ export function LobbyWorkflow({
             gap: "0.75rem",
           }}
         >
-          <Link to={paths.summary(sessionId)} className="btn btn--ghost">
+          <Link
+            to={paths.summary(sessionId)}
+            state={{ appReturnTo: paths.session(sessionId) }}
+            className="btn btn--ghost"
+          >
             Посмотреть итоги
           </Link>
 
@@ -242,7 +247,12 @@ export function EstimateWorkflow({ sessionId }: { sessionId: string }) {
       {voting.estimateState.error && (
         <p role="alert">{voting.estimateState.error.message}</p>
       )}
-      <Link to={paths.summary(sessionId)}>Посмотреть итоги</Link>
+      <Link
+        to={paths.summary(sessionId)}
+        state={{ appReturnTo: paths.estimate(sessionId) }}
+      >
+        Посмотреть итоги
+      </Link>
     </>
   );
 }
@@ -250,6 +260,8 @@ export function EstimateWorkflow({ sessionId }: { sessionId: string }) {
 export function SummaryWorkflow({ sessionId }: { sessionId: string }) {
   const summary = useSessionSummary(sessionId);
   const data = summary.data;
+  const backToEstimate = useAppReturn(paths.estimate(sessionId));
+  const backToLobby = useAppReturn(paths.session(sessionId));
   return (
     <>
       <ReadStatus {...summary} />
@@ -266,7 +278,7 @@ export function SummaryWorkflow({ sessionId }: { sessionId: string }) {
           <Tasks tasks={data.tasks} />
           {data.status === "IN_PROGRESS" &&
             data.estimatedTasks < data.totalTasks && (
-              <Link to={paths.estimate(sessionId)}>Вернуться к оценке</Link>
+              <Link {...backToEstimate.linkProps}>Вернуться к оценке</Link>
             )}
           {summary.canComplete && (
             <button
@@ -277,7 +289,7 @@ export function SummaryWorkflow({ sessionId }: { sessionId: string }) {
             </button>
           )}
           {["CREATED", "TASKS_IMPORTED"].includes(data.status) && (
-            <Link to={paths.session(sessionId)}>В лобби</Link>
+            <Link {...backToLobby.linkProps}>В лобби</Link>
           )}
         </>
       )}

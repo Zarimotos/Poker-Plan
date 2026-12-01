@@ -151,13 +151,21 @@ export function AuthProvider({ children }: PropsWithChildren) {
           throw error;
         });
       const expiresAt = Date.now() + signedIn.expiresIn * 1000;
-      const user = await authApi.getProfile(signedIn.accessToken, signal);
       signal.throwIfAborted();
-      replaceCredentials(
-        { accessToken: signedIn.accessToken, expiresAt },
-        user,
-      );
-      return user;
+      const next = { accessToken: signedIn.accessToken, expiresAt };
+      writeHostCredentials(next);
+      try {
+        const user = await authApi.getProfile(next.accessToken, signal);
+        signal.throwIfAborted();
+        replaceCredentials(next, user);
+        return user;
+      } catch (error) {
+        signal.throwIfAborted();
+        replaceCredentials(
+          error instanceof ApiError && error.status === 401 ? null : next,
+        );
+        throw error;
+      }
     });
   }
 

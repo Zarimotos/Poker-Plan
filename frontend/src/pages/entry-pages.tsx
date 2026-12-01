@@ -3,11 +3,14 @@ import { useForm } from "react-hook-form";
 import {
   Link,
   Navigate,
+  useLocation,
   useNavigate,
   useParams,
   useSearchParams,
 } from "react-router";
 import { authPath, paths, safeHostReturnTo } from "../app/paths";
+import { HostProfileRecovery } from "../app/protected-route";
+import { useAppReturn } from "../app/useAppReturn";
 import { useAuth } from "../hooks/auth/useAuth";
 import type { LoginInput, RegisterInput } from "../hooks/auth/useAuth";
 
@@ -47,7 +50,11 @@ export function HomePage() {
             уже оценивали.
           </p>
 
-          <Link to={paths.newSession} className="btn btn--primary btn--full">
+          <Link
+            to={paths.newSession}
+            state={{ appReturnTo: paths.home }}
+            className="btn btn--primary btn--full"
+          >
             Создать сессию →
           </Link>
 
@@ -426,7 +433,11 @@ export function HomePage() {
               <div style={{ background: "#27272a", padding: "0.55rem 0.875rem", borderRadius: "10px", fontWeight: 700, flex: 1 }}>
                 5 SP
               </div>
-              <Link to={paths.newSession} className="btn btn--primary">
+              <Link
+                to={paths.newSession}
+                state={{ appReturnTo: paths.home }}
+                className="btn btn--primary"
+              >
                 Зафиксировать
               </Link>
             </div>
@@ -442,7 +453,11 @@ export function HomePage() {
           </p>
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
-          <Link to={paths.newSession} className="btn btn--primary">
+          <Link
+            to={paths.newSession}
+            state={{ appReturnTo: paths.home }}
+            className="btn btn--primary"
+          >
             Создать сессию
           </Link>
           <Link
@@ -477,13 +492,16 @@ export function HomePage() {
 
 export function LoginPage() {
   const auth = useAuth();
+  const { state } = useLocation();
   const { register, handleSubmit } = useForm<LoginInput>();
   const [params] = useSearchParams();
   const [showPassword, setShowPassword] = useState(false);
   const returnTo = safeHostReturnTo(params.get("returnTo"));
 
+  if (auth.status === "checking" || auth.status === "unavailable")
+    return <HostProfileRecovery />;
   if (auth.status === "authenticated")
-    return <Navigate replace to={returnTo} />;
+    return <Navigate replace to={returnTo} state={state} />;
 
   const submit = handleSubmit(async (values) => {
     await auth.login(values).catch(() => {});
@@ -557,7 +575,10 @@ export function LoginPage() {
 
         <div className="auth-footer">
           Ещё нет аккаунта ведущего?{" "}
-          <Link to={authPath(paths.register, returnTo)}>
+          <Link
+            to={authPath(paths.register, returnTo)}
+            state={{ appReturnTo: authPath(paths.login, returnTo) }}
+          >
             Зарегистрироваться
           </Link>
         </div>
@@ -568,19 +589,21 @@ export function LoginPage() {
 
 export function RegisterPage() {
   const auth = useAuth();
-  const navigate = useNavigate();
   const { register, handleSubmit } = useForm<RegisterInput>();
   const [params] = useSearchParams();
   const [showPassword, setShowPassword] = useState(false);
-  const loginPath = authPath(
-    paths.login,
-    safeHostReturnTo(params.get("returnTo")),
-  );
+  const returnTo = safeHostReturnTo(params.get("returnTo"));
+  const returnToLogin = useAppReturn(authPath(paths.login, returnTo));
+
+  if (auth.status === "checking" || auth.status === "unavailable")
+    return <HostProfileRecovery />;
+  if (auth.status === "authenticated")
+    return <Navigate replace to={returnTo} />;
 
   const submit = handleSubmit(async (values) => {
     try {
       await auth.register(values);
-      void navigate(loginPath, { replace: true });
+      void returnToLogin.go();
     } catch {
       // The hook exposes the error for the form.
     }
@@ -669,7 +692,7 @@ export function RegisterPage() {
         )}
 
         <div className="auth-footer">
-          Уже есть аккаунт? <Link to={loginPath}>Войти</Link>
+          Уже есть аккаунт? <Link {...returnToLogin.linkProps}>Войти</Link>
         </div>
       </div>
     </main>

@@ -1,3 +1,6 @@
+import { sessionIdSchema } from "../api/sessions/sessions";
+import type { Session } from "../api/sessions/sessions";
+
 const appOrigin = "https://planning-poker.invalid";
 
 export const paths = {
@@ -14,16 +17,31 @@ export const paths = {
 };
 
 export function safeHostReturnTo(value: string | null): string {
-  if (!value?.startsWith("/")) return paths.newSession;
+  if (!value?.startsWith("/") || value.startsWith("//") || value.includes("\\"))
+    return paths.newSession;
   try {
     const url = new URL(value, appOrigin);
-    if (url.origin === appOrigin && url.pathname.startsWith("/sessions/")) {
+    const match = /^\/sessions\/([^/]+)(?:\/(estimate|summary))?\/?$/i.exec(
+      url.pathname,
+    );
+    if (
+      url.origin === appOrigin &&
+      match &&
+      (sessionIdSchema.safeParse(match[1]).success ||
+        (match[1]?.toLowerCase() === "new" && !match[2]))
+    ) {
       return `${url.pathname}${url.search}${url.hash}`;
     }
   } catch {
     // A malformed return URL falls back to the session form.
   }
   return paths.newSession;
+}
+
+export function hostSessionPath(session: Pick<Session, "id" | "status">) {
+  if (session.status === "COMPLETED") return paths.summary(session.id);
+  if (session.status === "IN_PROGRESS") return paths.estimate(session.id);
+  return paths.session(session.id);
 }
 
 export function authPath(

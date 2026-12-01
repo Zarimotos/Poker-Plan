@@ -1,8 +1,10 @@
 import { useForm } from "react-hook-form";
-import { Link, Navigate, useParams } from "react-router";
-import { paths } from "../app/paths";
+import { Link, Navigate, useLocation, useParams } from "react-router";
+import { hostSessionPath, paths, safeHostReturnTo } from "../app/paths";
+import { useAppReturn } from "../app/useAppReturn";
 import { useAuth } from "../hooks/auth/useAuth";
 import { useCreateSession } from "../hooks/sessions/useCreateSession";
+import { useRememberSession } from "../hooks/sessions/useLastSession";
 import { useSession } from "../hooks/sessions/useSession";
 import type { SessionStatus } from "../hooks/sessions/useSession";
 import {
@@ -20,6 +22,13 @@ const statusLabels: Record<SessionStatus, string> = {
 
 export function CreateSessionPage() {
   const auth = useAuth();
+  const { state } = useLocation();
+  const requestedBack = safeHostReturnTo(
+    typeof state?.appReturnTo === "string" ? state.appReturnTo : null,
+  );
+  const back = useAppReturn(
+    requestedBack === paths.newSession ? paths.home : requestedBack,
+  );
   const {
     createSession,
     retryCreation,
@@ -108,7 +117,7 @@ export function CreateSessionPage() {
                 </label>
 
                 <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem", marginTop: "0.5rem" }}>
-                  <Link to={paths.home} className="btn btn--ghost">
+                  <Link {...back.linkProps} className="btn btn--ghost">
                     ← Назад
                   </Link>
                   <button type="submit" className="btn btn--primary">
@@ -161,8 +170,10 @@ export function HostSessionPage({
 }) {
   const { logout } = useAuth();
   const { sessionId } = useParams();
+  const location = useLocation();
   const { data, error, isStale, isLoading, isRefreshing, refresh } =
     useSession(sessionId);
+  useRememberSession(error || isRefreshing ? undefined : data);
 
   if (isLoading) {
     return (
@@ -172,17 +183,12 @@ export function HostSessionPage({
     );
   }
 
-  if (data && !isStale) {
-    if (view !== "summary" && data.status === "COMPLETED")
-      return <Navigate replace to={paths.summary(data.id)} />;
-    if (view === "lobby" && data.status === "IN_PROGRESS")
-      return <Navigate replace to={paths.estimate(data.id)} />;
-    if (
-      view === "estimate" &&
-      (data.status === "CREATED" || data.status === "TASKS_IMPORTED")
-    ) {
-      return <Navigate replace to={paths.session(data.id)} />;
-    }
+  if (data && !error && !isRefreshing) {
+    const destination = hostSessionPath(data);
+    if (view === "lobby" && destination !== paths.session(data.id))
+      return <Navigate replace to={destination} />;
+    if (view === "estimate" && destination !== paths.estimate(data.id))
+      return <Navigate replace to={destination} />;
   }
 
   const hostInitials = (data?.hostName ?? "В")
@@ -225,7 +231,12 @@ export function HostSessionPage({
           )}
 
           <div style={{ display: "flex", gap: "0.5rem" }}>
-            <Link to={paths.newSession} className="btn btn--secondary" style={{ fontSize: "0.875rem" }}>
+            <Link
+              to={paths.newSession}
+              state={{ appReturnTo: location.pathname + location.search + location.hash }}
+              className="btn btn--secondary"
+              style={{ fontSize: "0.875rem" }}
+            >
               Создать другую сессию
             </Link>
             <button type="button" onClick={logout} className="btn btn--ghost" style={{ fontSize: "0.875rem" }}>
