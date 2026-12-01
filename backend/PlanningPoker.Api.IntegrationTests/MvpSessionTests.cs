@@ -4,33 +4,107 @@ using System.Net.Http.Json;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using PlanningPoker.Api.Data;
+using PlanningPoker.Api.Features.Auth;
 using PlanningPoker.Api.Features.Import;
+using PlanningPoker.Api.Models;
 
 namespace PlanningPoker.Api.IntegrationTests;
 
 public class MvpSessionTests(TestApiFactory factory) : IClassFixture<TestApiFactory>
 {
     [Fact]
+    public async Task SimilarityCorpusKeepsLatestEvaluationWhenCutoffFallsInsideSession()
+    {
+        using var owner = await ApiClient.Login(factory);
+        var historicalId = await ApiClient.CreateSession(owner);
+        var current = await ApiClient.CreateSession(owner);
+        await CsvImportTests.Import(owner, current, "Id,Title,SP\nX,Password reset,");
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var historical = (await db.Sessions.FindAsync(historicalId))!;
+        historical.Status = SessionStatus.COMPLETED;
+        var now = DateTimeOffset.UtcNow;
+        db.Tasks.AddRange(Enumerable.Range(1, 1001).Select(index => new SessionTask
+        {
+            Id = Guid.Parse($"00000000-0000-0000-0000-{index:D12}"),
+            SessionId = historicalId, ExternalId = index.ToString(), Position = index,
+            Title = index == 1001 ? "Password reset" : "Unrelated",
+            CreatedAt = now.AddDays(-1), UpdatedAt = index == 1001 ? now : now.AddDays(-1),
+            FinalStoryPoints = 5
+        }));
+        await db.SaveChangesAsync();
+
+        var tasks = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/sessions/{current}/tasks");
+        var taskId = tasks.GetProperty("tasks")[0].GetProperty("id").GetGuid();
+        var response = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/sessions/{current}/tasks/{taskId}/similar");
+        Assert.Equal("Password reset", Assert.Single(response.GetProperty("items").EnumerateArray()).GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public async Task PeriodicRefreshTokenCleanupPreservesUnexpiredRecords()
+    {
+        var clock = new ImmediateTickClock();
+        var expiredId = Guid.NewGuid().ToString();
+        var validId = Guid.NewGuid().ToString();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.UsedRefreshTokens.AddRange(
+            new UsedRefreshToken { Id = expiredId, ExpiresAt = clock.GetUtcNow() },
+            new UsedRefreshToken { Id = validId, ExpiresAt = clock.GetUtcNow().AddMinutes(1) });
+        await db.SaveChangesAsync();
+        using var cleanup = new RefreshTokenCleanup(factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            clock, NullLogger<RefreshTokenCleanup>.Instance);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await cleanup.StartAsync(timeout.Token);
+        while (await db.UsedRefreshTokens.AnyAsync(record => record.Id == expiredId, timeout.Token))
+            await Task.Delay(TimeSpan.FromMilliseconds(20), timeout.Token);
+        Assert.True(await db.UsedRefreshTokens.AnyAsync(record => record.Id == validId, timeout.Token));
+        await cleanup.StopAsync(timeout.Token);
+    }
+
+    private sealed class ImmediateTickClock : TimeProvider
+    {
+        private readonly DateTimeOffset now = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => now;
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            base.CreateTimer(callback, state, TimeSpan.Zero, Timeout.InfiniteTimeSpan);
+    }
+
+    [Fact]
     public async Task OwnerCanPageActiveSessionsAndRestoreLatestDraft()
     {
         using var owner = await ApiClient.Login(factory);
         using var outsider = await ApiClient.Login(factory);
         await ApiClient.CreateSession(outsider);
-        var old = await ApiClient.CreateSession(owner);
         var active = await ApiClient.CreateSession(owner);
+        var old = await ApiClient.CreateSession(owner);
         var path = $"/api/v1/sessions/{active}/csv/preview";
         var upload = await CsvImportTests.Upload(owner, active, "Id,Title,SP\nA,First,");
+        await AssertFirstActive(owner, active);
+        await CsvImportTests.Upload(owner, old, "Id,Title,SP\nB,Second,");
         var unmapped = await owner.GetFromJsonAsync<JsonElement>(path);
         Assert.Equal(upload, unmapped.GetProperty("previewId").GetGuid());
         Assert.Equal(JsonValueKind.Null, unmapped.GetProperty("mapping").ValueKind);
         var mapped = await CsvImportTests.ApplyMapping(owner, active, upload);
+        await AssertFirstActive(owner, active);
+        await CsvImportTests.Upload(owner, old, "Id,Title,SP\nB,Second,");
         var draft = await owner.GetFromJsonAsync<JsonElement>(path);
         Assert.Equal(mapped, draft.GetProperty("previewId").GetGuid());
         Assert.Equal(mapped, draft.GetProperty("preview").GetProperty("previewId").GetGuid());
         Assert.Equal(3, draft.GetProperty("mapping").GetArrayLength());
         using var forbidden = await outsider.GetAsync(path);
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        using var cancelled = await owner.DeleteAsync(path + $"/{mapped}");
+        Assert.Equal(HttpStatusCode.NoContent, cancelled.StatusCode);
 
         var first = await owner.GetFromJsonAsync<JsonElement>("/api/v1/sessions?status=active&limit=1");
         Assert.Equal(active, first.GetProperty("items")[0].GetProperty("id").GetGuid());
@@ -50,13 +124,17 @@ public class MvpSessionTests(TestApiFactory factory) : IClassFixture<TestApiFact
         using var login = await client.PostAsJsonAsync("/api/v1/auth/login", credentials);
         login.EnsureSuccessStatusCode();
         var pair = await login.Content.ReadFromJsonAsync<JsonElement>();
-        var refreshToken = pair.GetProperty("refreshToken").GetString();
+        var refreshToken = pair.GetProperty("refreshToken").GetString()!;
         var requests = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ =>
             client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken })));
         try
         {
             var winner = Assert.Single(requests, response => response.IsSuccessStatusCode);
             Assert.Single(requests, response => response.StatusCode == HttpStatusCode.Unauthorized);
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var fingerprint = Convert.ToHexString(SHA256.HashData(WebEncoders.Base64UrlDecode(refreshToken)));
+            Assert.True(await db.UsedRefreshTokens.AnyAsync(record => record.Id == fingerprint));
             var replacement = await winner.Content.ReadFromJsonAsync<JsonElement>();
             Assert.NotEqual(refreshToken, replacement.GetProperty("refreshToken").GetString());
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
@@ -82,6 +160,8 @@ public class MvpSessionTests(TestApiFactory factory) : IClassFixture<TestApiFact
         invitation.EnsureSuccessStatusCode();
         var inviteCode = (await invitation.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("inviteCode").GetString();
         using var guest = factory.CreateClient();
+        using var badName = await guest.PostAsJsonAsync("/api/v1/sessions/join", new { inviteCode, displayName = "Guest\0name" });
+        Assert.Equal(HttpStatusCode.BadRequest, badName.StatusCode);
         using var joined = await guest.PostAsJsonAsync("/api/v1/sessions/join", new { inviteCode, displayName = "Guest" });
         joined.EnsureSuccessStatusCode();
         var membership = await joined.Content.ReadFromJsonAsync<JsonElement>();
@@ -91,10 +171,23 @@ public class MvpSessionTests(TestApiFactory factory) : IClassFixture<TestApiFact
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        var socketClient = factory.Server.CreateWebSocketClient();
-        using var socket = await socketClient.ConnectAsync(
-            new Uri($"ws://localhost/api/v1/hubs/sessions?access_token={Uri.EscapeDataString(token.Parameter!)}"),
-            timeout.Token);
+        using var scope = factory.Services.CreateScope();
+        var connection = scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.GetConnectionString();
+        await using var kestrel = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Testing");
+            builder.UseSetting("ConnectionStrings:DefaultConnection", connection);
+        });
+        kestrel.UseKestrel(0);
+        using var kestrelClient = kestrel.CreateClient();
+        using var socket = new ClientWebSocket();
+        var socketUri = new UriBuilder(kestrelClient.BaseAddress!)
+        {
+            Scheme = "ws",
+            Path = "/api/v1/hubs/sessions",
+            Query = $"access_token={Uri.EscapeDataString(token.Parameter!)}"
+        };
+        await socket.ConnectAsync(socketUri.Uri, timeout.Token);
         await SendFrame(socket, new { protocol = "json", version = 1 }, timeout.Token);
         Assert.False((await ReadFrame(socket, timeout.Token)).TryGetProperty("error", out _));
         await SendFrame(socket, new { type = 1, invocationId = "1", target = "Subscribe", arguments = new[] { session } },
@@ -102,7 +195,8 @@ public class MvpSessionTests(TestApiFactory factory) : IClassFixture<TestApiFact
         var subscription = await ReadFrame(socket, timeout.Token);
         Assert.Equal("1", subscription.GetProperty("invocationId").GetString());
         Assert.False(subscription.TryGetProperty("error", out _));
-        using var start = await owner.PostAsync(path + "/start", null);
+        kestrelClient.DefaultRequestHeaders.Authorization = owner.DefaultRequestHeaders.Authorization;
+        using var start = await kestrelClient.PostAsync(path + "/start", null);
         start.EnsureSuccessStatusCode();
         var update = await ReadFrame(socket, timeout.Token);
         Assert.Equal("SessionChanged", update.GetProperty("target").GetString());
@@ -130,6 +224,8 @@ public class MvpSessionTests(TestApiFactory factory) : IClassFixture<TestApiFact
         reveal.EnsureSuccessStatusCode();
         var revealed = await guest.GetFromJsonAsync<JsonElement>(path + "/state");
         Assert.Equal(0, revealed.GetProperty("round").GetProperty("votes")[0].GetProperty("storyPoints").GetDecimal());
+        using var badComment = await guest.PostAsJsonAsync(path + $"/tasks/{taskId}/comments", new { text = "Bad\0comment" });
+        Assert.Equal(HttpStatusCode.BadRequest, badComment.StatusCode);
         using var comment = await guest.PostAsJsonAsync(path + $"/tasks/{taskId}/comments", new { text = "Consider testing" });
         comment.EnsureSuccessStatusCode();
         var comments = await owner.GetFromJsonAsync<JsonElement>(path + $"/tasks/{taskId}/comments");
@@ -138,6 +234,12 @@ public class MvpSessionTests(TestApiFactory factory) : IClassFixture<TestApiFact
         finalized.EnsureSuccessStatusCode();
         var summary = await owner.GetFromJsonAsync<JsonElement>(path + "/summary");
         Assert.Equal(0.5m, summary.GetProperty("totalStoryPoints").GetDecimal());
+    }
+
+    private static async Task AssertFirstActive(HttpClient owner, Guid expected)
+    {
+        var page = await owner.GetFromJsonAsync<JsonElement>("/api/v1/sessions?status=active&limit=1");
+        Assert.Equal(expected, page.GetProperty("items")[0].GetProperty("id").GetGuid());
     }
 
     private static Task SendFrame(WebSocket socket, object message, CancellationToken ct) =>

@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -83,6 +84,18 @@ public static class AuthEndpoints
     {
         if (string.IsNullOrEmpty(request.RefreshToken) || request.RefreshToken.Length > 8192)
             return Results.Unauthorized();
+        byte[] tokenBytes;
+        try
+        {
+            tokenBytes = WebEncoders.Base64UrlDecode(request.RefreshToken);
+        }
+        catch (FormatException)
+        {
+            return Results.Unauthorized();
+        }
+        var canonicalToken = WebEncoders.Base64UrlEncode(tokenBytes);
+        if (!string.Equals(request.RefreshToken, canonicalToken, StringComparison.Ordinal))
+            return Results.Unauthorized();
         var protector = options.Get(BearerTokenDefaults.AuthenticationScheme).RefreshTokenProtector;
         var ticket = protector.Unprotect(request.RefreshToken);
         var now = clock.GetUtcNow();
@@ -92,10 +105,17 @@ public static class AuthEndpoints
         var user = await db.Users.FindAsync([id], ct);
         if (user is null) return Results.Unauthorized();
 
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.RefreshToken)));
+        var hash = Convert.ToHexString(SHA256.HashData(tokenBytes));
+        // Existing consumption records used the encoded token issued by the server.
+        var legacyHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonicalToken)));
         // The unique key gives a single winner even when the same token reaches two replicas.
         var consumed = await db.Database.ExecuteSqlInterpolatedAsync(
-            $"""INSERT INTO "UsedRefreshTokens" ("Id", "ExpiresAt") VALUES ({hash}, {expiration}) ON CONFLICT DO NOTHING""", ct);
+            $"""
+            INSERT INTO "UsedRefreshTokens" ("Id", "ExpiresAt")
+            SELECT {hash}, {expiration}
+            WHERE NOT EXISTS (SELECT 1 FROM "UsedRefreshTokens" WHERE "Id" = {legacyHash})
+            ON CONFLICT DO NOTHING
+            """, ct);
         return consumed == 1 ? SignIn(user) : Results.Unauthorized();
     }
 

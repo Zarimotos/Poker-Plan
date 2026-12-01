@@ -77,6 +77,7 @@ public static class ImportEndpoints
         import.FileName = Path.GetFileName(file.FileName);
         import.DocumentJson = JsonSerializer.Serialize(document);
         import.MappingJson = null;
+        session.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Results.Ok(new { import.PreviewId, columns = Columns(document),
@@ -94,6 +95,7 @@ public static class ImportEndpoints
         var preview = validator.Validate(Guid.NewGuid(), JsonSerializer.Deserialize<CsvDocument>(import.DocumentJson)!, request.Mapping);
         import.PreviewId = preview.PreviewId;
         import.MappingJson = JsonSerializer.Serialize(request.Mapping);
+        session.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Results.Ok(preview);
@@ -107,6 +109,7 @@ public static class ImportEndpoints
         RequireNotImported(session);
         var import = await RequirePreview(db, sessionId, previewId, ct);
         db.CsvImports.Remove(import);
+        session.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Results.NoContent();

@@ -21,6 +21,7 @@ public class AppDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<UsedRefreshToken>().HasIndex(token => token.ExpiresAt);
         modelBuilder.Entity<CollaborationState>().HasKey(state => state.SessionId);
         modelBuilder.Entity<CollaborationState>().HasOne<PokerSession>().WithOne()
             .HasForeignKey<CollaborationState>(state => state.SessionId).OnDelete(DeleteBehavior.Cascade);

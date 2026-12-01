@@ -186,6 +186,8 @@ namespace PlanningPoker.Api.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ExpiresAt");
+
                     b.ToTable("UsedRefreshTokens");
                 });
 

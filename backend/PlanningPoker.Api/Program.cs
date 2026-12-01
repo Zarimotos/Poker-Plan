@@ -34,6 +34,7 @@ builder.Services.AddAuthentication(BearerTokenDefaults.AuthenticationScheme).Add
     };
 });
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddHostedService<RefreshTokenCleanup>();
 builder.Services.AddAuthorization(options => options.AddPolicy("HostAccount", policy =>
     policy.RequireAuthenticatedUser().RequireClaim(ClaimTypes.NameIdentifier)));
 builder.Services.AddSignalR();
@@ -78,6 +79,7 @@ app.UseStatusCodePages(async context =>
         response.StatusCode switch { 401 => "Необходим вход.", 403 => "Доступ запрещён.",
             404 => "Ресурс не найден.", _ => "Не удалось выполнить запрос." }));
 });
+app.UseWebSockets();
 app.UseAuthentication();
 app.UseCors();
 app.UseRateLimiter();

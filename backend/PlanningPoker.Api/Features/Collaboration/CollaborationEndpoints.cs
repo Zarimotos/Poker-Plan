@@ -50,8 +50,8 @@ internal static class CollaborationEndpoints
         SessionChanges changes, IOptionsMonitor<BearerTokenOptions> options, TimeProvider clock, CancellationToken ct)
     {
         var name = request.DisplayName?.Trim();
-        if (string.IsNullOrEmpty(name) || name.Length > 100)
-            throw new ApiException(400, "INVALID_DISPLAY_NAME", "Укажите имя длиной от 1 до 100 символов.");
+        if (string.IsNullOrEmpty(name) || name.Length > 100 || name.Contains('\0'))
+            throw new ApiException(400, "INVALID_DISPLAY_NAME", "Укажите имя длиной от 1 до 100 символов без нулевых символов.");
         if (request.InviteCode?.Length != 32)
             throw InvalidInvite();
         var code = request.InviteCode.ToUpperInvariant();
@@ -224,8 +224,8 @@ internal static class CollaborationEndpoints
         EnsureOpen(session);
         await RequireTask(db, sessionId, taskId, ct);
         var text = request.Text?.Trim();
-        if (string.IsNullOrEmpty(text) || text.Length > 2000)
-            throw new ApiException(400, "INVALID_COMMENT", "Введите комментарий длиной от 1 до 2000 символов.");
+        if (string.IsNullOrEmpty(text) || text.Length > 2000 || text.Contains('\0'))
+            throw new ApiException(400, "INVALID_COMMENT", "Введите комментарий длиной от 1 до 2000 символов без нулевых символов.");
         var state = await LoadState(db, sessionId, ct);
         var room = ReadRoom(state);
         if (room.Comments.Count >= 1000)

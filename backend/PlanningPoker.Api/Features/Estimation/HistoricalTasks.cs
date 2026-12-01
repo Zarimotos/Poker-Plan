@@ -26,7 +26,7 @@ internal static partial class HistoricalTasks
             join session in db.Sessions.AsNoTracking() on item.SessionId equals session.Id
             where session.OwnerId == owner && session.Id != sessionId && session.Status == SessionStatus.COMPLETED
                 && item.FinalStoryPoints != null
-            orderby session.UpdatedAt descending, item.Id
+            orderby item.UpdatedAt descending, item.Id
             select item).Take(1000).ToListAsync(ct);
         var query = Tokenize(task).Distinct(StringComparer.Ordinal).ToArray();
         var documents = history.Select(item =>
