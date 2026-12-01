@@ -41,10 +41,28 @@ function ReadStatus({
 
 function Tasks({ tasks }: { tasks: SessionTask[] }) {
   return (
-    <ol>
-      {tasks.map((task) => (
-        <li key={task.id}>
-          {task.externalId} {task.title} — {task.finalStoryPoints ?? "—"} SP
+    <ol className="task-list">
+      {tasks.map((task, index) => (
+        <li key={task.id} className="task-list__item">
+          <div style={{ display: "flex", alignItems: "center", gap: "0.625rem" }}>
+            <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontFamily: "monospace" }}>
+              {index + 1}.
+            </span>
+            <span
+              style={{
+                fontFamily: "monospace",
+                fontWeight: 700,
+                color: "var(--primary)",
+                fontSize: "0.8125rem",
+              }}
+            >
+              {task.externalId}
+            </span>
+            <span>{task.title}</span>
+          </div>
+          <span className="badge badge--pill">
+            {task.finalStoryPoints ?? "—"} SP
+          </span>
         </li>
       ))}
     </ol>
@@ -62,33 +80,77 @@ export function LobbyWorkflow({
   const voting = useVoting(sessionId);
 
   return (
-    <>
+    <div className={status === "CREATED" ? "lobby-grid lobby-grid--with-csv" : ""}>
       {status === "CREATED" && <CsvPanel sessionId={sessionId} />}
-      <section>
-        <h2>Очередь задач</h2>
+
+      <section className="card">
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            marginBottom: "1rem",
+          }}
+        >
+          <h2 style={{ margin: 0, fontSize: "1.125rem" }}>Очередь задач</h2>
+          {queue.data && (
+            <span className="badge badge--success">
+              В очереди: {queue.data.totalTasks}
+            </span>
+          )}
+        </div>
+
         <ReadStatus {...queue} />
+
         {queue.data &&
           (queue.data.totalTasks ? (
             <Tasks tasks={queue.data.tasks} />
           ) : (
-            <p>Очередь пуста.</p>
+            <div className="empty-state">
+              <p style={{ margin: "0 0 0.25rem", fontWeight: 600, color: "var(--text-primary)" }}>
+                Очередь пуста.
+              </p>
+              <p style={{ margin: 0, fontSize: "0.8125rem" }}>
+                Загрузите CSV-файл слева, чтобы наполнить сессию задачами.
+              </p>
+            </div>
           ))}
-      </section>
-      {status === "TASKS_IMPORTED" && (
-        <button
-          disabled={!voting.canStart || voting.startState.isPending}
-          onClick={() => void voting.start().catch(() => {})}
+
+        <div
+          style={{
+            marginTop: "1.25rem",
+            paddingTop: "1rem",
+            borderTop: "1px solid var(--border-color)",
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.75rem",
+          }}
         >
-          Начать оценку
-        </button>
-      )}
-      {voting.startState.error && (
-        <p role="alert">{voting.startState.error.message}</p>
-      )}
-      <p>
-        <Link to={paths.summary(sessionId)}>Посмотреть итоги</Link>
-      </p>
-    </>
+          <Link to={paths.summary(sessionId)} className="btn btn--ghost">
+            Посмотреть итоги
+          </Link>
+
+          {status === "TASKS_IMPORTED" && (
+            <button
+              type="button"
+              className="btn btn--primary"
+              disabled={!voting.canStart || voting.startState.isPending}
+              onClick={() => void voting.start().catch(() => {})}
+            >
+              Начать оценку
+            </button>
+          )}
+        </div>
+
+        {voting.startState.error && (
+          <p role="alert" className="alert alert--error">
+            {voting.startState.error.message}
+          </p>
+        )}
+      </section>
+    </div>
   );
 }
 

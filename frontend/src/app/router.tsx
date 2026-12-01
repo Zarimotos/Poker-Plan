@@ -1,4 +1,4 @@
-import { Link, Outlet, useNavigation } from "react-router";
+import { Link, Outlet, useLocation, useNavigation } from "react-router";
 import type { RouteObject } from "react-router";
 import { CreateSessionPage, HostSessionPage } from "../pages/session-pages";
 import {
@@ -9,15 +9,71 @@ import {
 } from "../pages/entry-pages";
 import { paths } from "./paths";
 import { RequireHost } from "./protected-route";
+import { useAuth } from "../hooks/auth/useAuth";
 
 function RootLayout() {
   const navigation = useNavigation();
+  const location = useLocation();
+  const auth = useAuth();
+  const isHomePage = location.pathname === paths.home;
+
   return (
     <>
-      <header>
-        <Link to={paths.home}>Planning Poker</Link>
+      <header className="app-header">
+        <div className="app-header__inner">
+          <Link to={paths.home} className="app-brand">
+            <img src="/logo.svg" alt="Planning Poker AI" width={28} height={28} />
+            <span>
+              Planning Poker <span className="app-brand__ai">AI</span>
+            </span>
+          </Link>
+
+          {isHomePage && (
+            <nav className="app-nav">
+              <a href="#how-it-works">Как это работает</a>
+              <a href="#history-hints">Подсказки из истории</a>
+              <a href="#discussion">Обсуждение</a>
+            </nav>
+          )}
+
+          <div style={{ display: "flex", alignItems: "center", gap: "0.625rem" }}>
+            {auth.status === "authenticated" && auth.user ? (
+              <>
+                <span style={{ fontSize: "0.875rem", color: "var(--text-secondary)" }}>
+                  {auth.user.displayName}
+                </span>
+                <button
+                  type="button"
+                  onClick={auth.logout}
+                  className="btn btn--ghost"
+                  style={{ fontSize: "0.875rem" }}
+                >
+                  Выйти
+                </button>
+              </>
+            ) : (
+              <>
+                {location.pathname !== paths.join && (
+                  <Link to={paths.join} className="btn btn--ghost" style={{ fontSize: "0.875rem" }}>
+                    Войти по коду
+                  </Link>
+                )}
+                {location.pathname !== paths.newSession && (
+                  <Link to={paths.newSession} className="btn btn--primary" style={{ fontSize: "0.875rem" }}>
+                    Создать сессию
+                  </Link>
+                )}
+              </>
+            )}
+          </div>
+        </div>
       </header>
-      {navigation.state === "loading" && <p role="status">Загрузка…</p>}
+
+      {navigation.state === "loading" && (
+        <div className="page-container">
+          <p role="status">Загрузка…</p>
+        </div>
+      )}
       <Outlet />
     </>
   );
@@ -25,9 +81,18 @@ function RootLayout() {
 
 function RouteProblem({ missing = false }: { missing?: boolean }) {
   return (
-    <main>
-      <h1>{missing ? "Страница не найдена" : "Не удалось открыть страницу"}</h1>
-      <Link to={paths.home}>На главную</Link>
+    <main className="page-container page-container--narrow">
+      <div className="card" style={{ textAlign: "center" }}>
+        <h1 className="page-title">
+          {missing ? "Страница не найдена" : "Не удалось открыть страницу"}
+        </h1>
+        <p className="page-subtitle">
+          Проверьте адрес страницы или вернитесь на стартовый экран.
+        </p>
+        <Link to={paths.home} className="btn btn--primary">
+          На главную
+        </Link>
+      </div>
     </main>
   );
 }

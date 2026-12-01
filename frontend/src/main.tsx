@@ -6,7 +6,9 @@ import { RouterProvider } from "react-router/dom";
 import { createQueryClient } from "./app/query-client";
 import { routes } from "./app/router";
 import { AuthProvider } from "./hooks/auth/AuthProvider";
-import "./technical.css";
+import "./styles/ui.css";
+import "./styles/landing.css";
+import "./styles/session.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Root element is missing.");
