@@ -1,5 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { ApiError, isTemporaryFailure } from "../../api/client/error";
+import { skipToken, useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import {
+  ApiError,
+  isTemporaryFailure,
+  isUnavailable,
+} from "../../api/client/error";
 import { csvApi, requiredColumnRoles } from "../../api/import/csv";
 import type {
   ColumnMapping,
@@ -7,6 +12,8 @@ import type {
   CsvUpload,
 } from "../../api/import/csv";
 import { useSessionScope } from "../sessions/useSessionScope";
+import { readCsvCheckpoint, writeCsvCheckpoint } from "./csv-recovery";
+import type { CsvCheckpoint } from "./csv-recovery";
 
 export { columnRoles, requiredColumnRoles } from "../../api/import/csv";
 export type {
@@ -18,23 +25,50 @@ export type {
 } from "../../api/import/csv";
 
 type Operation = "upload" | "validate" | "confirm" | "cancel";
+type Recovery = "revalidate" | "confirm" | "restart" | null;
 type Draft = {
   file: CsvUpload | null;
   mapping: ColumnMapping[];
   preview: CsvPreview | null;
-  confirmationUncertain: boolean;
+  recovery: Recovery;
+};
+type ImportState = {
+  draft: Draft;
+  pending: Operation | null;
+  error: ApiError | null;
+  checkpointSaved: boolean;
 };
 const empty: Draft = {
   file: null,
   mapping: [],
   preview: null,
-  confirmationUncertain: false,
+  recovery: null,
 };
 const badMapping = (message: string) =>
   new ApiError("client", "INVALID_MAPPING", message);
 const isOutcomeUncertain = (error: unknown) =>
   isTemporaryFailure(error) ||
   (error instanceof ApiError && error.kind === "invalid-response");
+
+function checkpointOf(draft: Draft): CsvCheckpoint | null {
+  if (draft.recovery === "restart") return { kind: "restart" };
+  if (!draft.file) return null;
+  return {
+    kind: draft.recovery ?? (draft.preview ? "revalidate" : "mapping"),
+    file: draft.file,
+    mapping: draft.mapping,
+  };
+}
+
+function restoreDraft(checkpoint: CsvCheckpoint): Draft {
+  if (checkpoint.kind === "restart") return { ...empty, recovery: "restart" };
+  return {
+    ...empty,
+    file: checkpoint.file,
+    mapping: checkpoint.mapping,
+    recovery: checkpoint.kind === "mapping" ? null : checkpoint.kind,
+  };
+}
 
 function checkedMapping(draft: Draft & { file: CsvUpload }) {
   const indices = new Set<number>();
@@ -73,116 +107,141 @@ function checkedMapping(draft: Draft & { file: CsvUpload }) {
 
 export function useCsvImport(sessionId: string | undefined) {
   const scope = useSessionScope(sessionId);
-  const scopeId = JSON.stringify([scope.hostId, scope.id]);
-  const [state, setState] = useState<{
-    scopeId: string;
-    draft: Draft;
-    pending: Operation | null;
-    error: ApiError | null;
-  }>();
-  const local = state?.scopeId === scopeId ? state : undefined;
+  const { hostId, id, queryClient } = scope;
+  // Keep the draft for the lifetime of the authenticated query cache.
+  const key = ["host", hostId, "csv-import", id] as const;
+  const { data: local } = useQuery<ImportState>({
+    queryKey: key,
+    queryFn: skipToken,
+    gcTime: Infinity,
+    initialData: () => {
+      const saved = hostId && id ? readCsvCheckpoint(hostId, id) : undefined;
+      if (saved)
+        return {
+          draft: restoreDraft(saved),
+          pending: null,
+          error: null,
+          checkpointSaved: true,
+        };
+    },
+  });
   const draft = local?.draft ?? empty;
   const pending = local?.pending ?? null;
   const readable = !!scope.session.data;
   const available = scope.session.data?.status === "CREATED";
+  const confirmationUncertain = draft.recovery === "confirm";
+  const accessibleDraft = readable && (available || confirmationUncertain);
   const stage =
-    !readable || !draft.file ? "select" : draft.preview ? "preview" : "mapping";
-  const active = useRef<{
-    scopeId: string;
-    controller: AbortController;
-  } | null>(null);
+    !accessibleDraft || !draft.file
+      ? "select"
+      : draft.preview
+        ? "preview"
+        : "mapping";
+  const discard =
+    isUnavailable(scope.session.error) ||
+    (readable && !available && !confirmationUncertain && !scope.session.error);
 
-  useEffect(
-    () => () => {
-      if (active.current?.scopeId === scopeId) {
-        active.current.controller.abort();
-        active.current = null;
-      }
-    },
-    [scopeId],
-  );
+  useEffect(() => {
+    if (!discard || !hostId || !id || pending) return;
+    writeCsvCheckpoint(hostId, id, null);
+    queryClient.setQueryData<ImportState>(
+      ["host", hostId, "csv-import", id],
+      (state) => (state ? { ...state, draft: empty } : state),
+    );
+  }, [discard, hostId, id, pending, queryClient]);
 
-  function update(
-    next: Draft,
-    operation: Operation | null,
-    error: ApiError | null = null,
-  ) {
-    setState({ scopeId, draft: next, pending: operation, error });
+  function update(next: Draft, error: ApiError | null = null) {
+    const checkpointSaved =
+      !!hostId && !!id && writeCsvCheckpoint(hostId, id, checkpointOf(next));
+    queryClient.setQueryData<ImportState>(key, {
+      draft: next,
+      pending: null,
+      error,
+      checkpointSaved,
+    });
   }
 
   async function run<T>(
     operation: Operation,
-    initial: Draft,
-    perform: (signal: AbortSignal) => Promise<{ result: T; draft: Draft }>,
+    perform: (
+      draft: Draft,
+      start: () => void,
+    ) => Promise<{ result: T; draft: Draft }>,
   ) {
-    if (active.current)
+    const current = queryClient.getQueryData<ImportState>(key);
+    if (current?.pending)
       throw new ApiError(
         "client",
         "CSV_PENDING",
         "Дождитесь завершения операции импорта.",
       );
     const assertAccess = scope.captureAccess();
-    const controller = new AbortController();
-    const action = { scopeId, controller };
-    active.current = action;
-    update(initial, operation);
+    const initial = current?.draft ?? empty;
+    let dispatched = false;
+    const uncertainDraft: Draft =
+      operation === "confirm"
+        ? { ...initial, recovery: "confirm" }
+        : { ...empty, recovery: "restart" };
+    function start() {
+      dispatched = true;
+      // Reload may interrupt receipt of a response after the server commits.
+      if (hostId && id)
+        writeCsvCheckpoint(hostId, id, checkpointOf(uncertainDraft));
+    }
+    const operationState = queryClient.setQueryData<ImportState>(key, {
+      draft: initial,
+      pending: operation,
+      error: null,
+      checkpointSaved: false,
+    });
     try {
-      const response = await perform(controller.signal);
-      controller.signal.throwIfAborted();
+      const response = await perform(initial, start);
       assertAccess();
-      if (active.current === action) update(response.draft, null);
+      update(response.draft);
       if (operation === "confirm")
         void scope.refreshRelated(["queue", "summary"]);
       return response.result;
     } catch (error) {
-      if (controller.signal.aborted || active.current !== action) throw error;
-      let caught = error;
-      try {
-        assertAccess();
-      } catch (accessError) {
-        caught = accessError;
-      }
       const failure =
-        caught instanceof ApiError
-          ? caught
+        error instanceof ApiError
+          ? error
           : new ApiError(
               "client",
               "CSV_FAILED",
               "Не удалось выполнить операцию импорта.",
             );
-      const stale = failure.status === 409 && failure.code === "STALE_PREVIEW";
-      let next = initial;
-      if (
-        stale ||
-        failure.code === "ALREADY_IMPORTED" ||
-        failure.code === "SESSION_ACCESS_CHANGED"
-      )
-        next = empty;
-      if (operation === "confirm" && isOutcomeUncertain(failure)) {
-        next = { ...initial, confirmationUncertain: true };
+      if (failure.status === 403 || failure.status === 404) {
+        update(empty, failure);
+        throw failure;
       }
-      if (
-        stale ||
-        failure.code === "ALREADY_IMPORTED" ||
-        (operation === "confirm" && isOutcomeUncertain(failure))
-      ) {
+      try {
+        assertAccess();
+      } catch (accessError) {
+        if (queryClient.getQueryData(key) === operationState)
+          update(empty, failure);
+        throw accessError;
+      }
+      const stale = failure.status === 409 && failure.code === "STALE_PREVIEW";
+      const alreadyImported = failure.code === "ALREADY_IMPORTED";
+      const uncertain = dispatched && isOutcomeUncertain(failure);
+      const next =
+        stale || alreadyImported ? empty : uncertain ? uncertainDraft : initial;
+      if (stale || alreadyImported || uncertain) {
         void scope.refreshRelated(["queue", "summary"]);
       }
-      update(next, null, failure);
+      update(next, failure);
       throw failure;
-    } finally {
-      if (active.current === action) active.current = null;
     }
   }
 
-  function requireDraft() {
+  function requireDraft(draft: Draft) {
     if (!draft.file)
       throw new ApiError("client", "NO_CSV_PREVIEW", "Сначала загрузите CSV.");
     return draft.file;
   }
 
-  const requireEditable = () => {
-    if (draft.confirmationUncertain) {
+  const requireEditable = (draft: Draft) => {
+    if (draft.recovery === "confirm") {
       throw new ApiError(
         "client",
         "CSV_CONFIRMATION_UNCERTAIN",
@@ -201,66 +260,75 @@ export function useCsvImport(sessionId: string | undefined) {
 
   return {
     stage,
-    file: readable ? draft.file : null,
-    mapping: readable ? draft.mapping : [],
-    preview: readable ? draft.preview : null,
+    file: accessibleDraft ? draft.file : null,
+    mapping: accessibleDraft ? draft.mapping : [],
+    preview: accessibleDraft ? draft.preview : null,
     pending,
     error: readable
       ? (local?.error ?? scope.session.error)
       : scope.session.error,
-    confirmationUncertain: readable && draft.confirmationUncertain,
+    recovery: accessibleDraft ? draft.recovery : null,
+    confirmationUncertain: readable && confirmationUncertain,
+    hasDraft: accessibleDraft && (!!draft.file || !!pending),
+    shouldWarnBeforeUnload:
+      accessibleDraft &&
+      (!!pending ||
+        !!draft.preview ||
+        (!!draft.file && !local?.checkpointSaved)),
     canEdit:
       available &&
       !scope.session.error &&
       !scope.session.isRefreshing &&
       !pending &&
-      !draft.confirmationUncertain,
+      !confirmationUncertain,
     canConfirm:
       readable &&
       !scope.session.error &&
       !scope.session.isRefreshing &&
-      (available || draft.confirmationUncertain) &&
+      (available || confirmationUncertain) &&
       !pending &&
-      (draft.preview?.validTasks ?? 0) > 0,
+      (confirmationUncertain
+        ? !!draft.file
+        : (draft.preview?.validTasks ?? 0) > 0),
     upload(file: File) {
-      return run(
-        "upload",
-        draft.confirmationUncertain ? draft : empty,
-        async (signal) => {
-          requireEditable();
-          const result = await scope.command((token, id, session) => {
-            requireImportable(session.status);
-            return csvApi.upload(token, id, file, signal);
-          });
-          return { result, draft: { ...empty, file: result } };
-        },
-      );
+      return run("upload", async (draft, start) => {
+        requireEditable(draft);
+        const result = await scope.command((token, id, session) => {
+          requireImportable(session.status);
+          start();
+          return csvApi.upload(token, id, file);
+        });
+        return { result, draft: { ...empty, file: result } };
+      });
     },
     setMapping(mapping: ColumnMapping[]) {
+      const state = queryClient.getQueryData<ImportState>(key);
+      const draft = state?.draft;
       if (
         !available ||
-        active.current ||
-        draft.confirmationUncertain ||
-        !draft.file
+        scope.session.error ||
+        scope.session.isRefreshing ||
+        state?.pending ||
+        draft?.recovery === "confirm" ||
+        !draft?.file
       )
         return;
-      update(
-        {
-          ...draft,
-          mapping: mapping.map((column) => ({ ...column })),
-          preview: null,
-        },
-        null,
-      );
+      update({
+        ...draft,
+        mapping: mapping.map((column) => ({ ...column })),
+        preview: null,
+        recovery: null,
+      });
     },
     validate() {
-      return run("validate", { ...draft, preview: null }, async (signal) => {
-        requireEditable();
-        const file = requireDraft();
+      return run("validate", async (draft, start) => {
+        requireEditable(draft);
+        const file = requireDraft(draft);
         const mapping = checkedMapping({ ...draft, file });
         const result = await scope.command((token, id, session) => {
           requireImportable(session.status);
-          return csvApi.validate(token, id, file.previewId, mapping, signal);
+          start();
+          return csvApi.validate(token, id, file.previewId, mapping);
         });
         return {
           result,
@@ -268,33 +336,41 @@ export function useCsvImport(sessionId: string | undefined) {
             ...draft,
             file: { ...file, previewId: result.previewId },
             preview: result,
+            recovery: null,
           },
         };
       });
     },
     confirm() {
-      return run("confirm", draft, async (signal) => {
-        const { preview } = draft;
-        if (!preview || preview.validTasks === 0)
+      return run("confirm", async (draft, start) => {
+        const confirmationUncertain = draft.recovery === "confirm";
+        const previewId = confirmationUncertain
+          ? draft.file?.previewId
+          : draft.preview?.validTasks
+            ? draft.preview.previewId
+            : undefined;
+        if (!previewId)
           throw new ApiError(
             "client",
             "NO_VALID_TASKS",
             "Нужен актуальный предпросмотр с корректными задачами.",
           );
         const result = await scope.command((token, id, session) => {
-          if (!draft.confirmationUncertain) requireImportable(session.status);
-          return csvApi.confirm(token, id, preview.previewId, signal);
+          if (!confirmationUncertain) requireImportable(session.status);
+          start();
+          return csvApi.confirm(token, id, previewId);
         });
         return { result, draft: empty };
       });
     },
     cancel() {
-      return run("cancel", draft, async (signal) => {
-        requireEditable();
-        const file = requireDraft();
+      return run("cancel", async (draft, start) => {
+        requireEditable(draft);
+        const file = requireDraft(draft);
         await scope.command((token, id, session) => {
           requireImportable(session.status);
-          return csvApi.cancel(token, id, file.previewId, signal);
+          start();
+          return csvApi.cancel(token, id, file.previewId);
         });
         return { result: undefined, draft: empty };
       });
