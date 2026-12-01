@@ -8,6 +8,8 @@ using PlanningPoker.Api.Infrastructure;
 using PlanningPoker.Api.Models;
 using PlanningPoker.Api.Features.Import;
 using PlanningPoker.Api.Features.Estimation;
+using PlanningPoker.Api.Features.Collaboration;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Options;
 using System.Threading.RateLimiting;
@@ -19,8 +21,23 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
     ?? throw new InvalidOperationException("Строка подключения не задана.");
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
-builder.Services.AddAuthentication(BearerTokenDefaults.AuthenticationScheme).AddBearerToken();
-builder.Services.AddAuthorization();
+const string sessionHubPath = "/api/v1/hubs/sessions";
+builder.Services.AddAuthentication(BearerTokenDefaults.AuthenticationScheme).AddBearerToken(options =>
+{
+    options.Events.OnMessageReceived = context =>
+    {
+        if (context.Request.Path == sessionHubPath && context.Request.Query.TryGetValue("access_token", out var token) &&
+            (context.HttpContext.WebSockets.IsWebSocketRequest ||
+             context.Request.Headers.Accept.Any(value => value?.Contains("text/event-stream", StringComparison.OrdinalIgnoreCase) == true)))
+            context.Token = token;
+        return Task.CompletedTask;
+    };
+});
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddAuthorization(options => options.AddPolicy("HostAccount", policy =>
+    policy.RequireAuthenticatedUser().RequireClaim(ClaimTypes.NameIdentifier)));
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<SessionChanges>();
 builder.Services.AddScoped<SessionAccess>();
 builder.Services.AddOptions<CsvOptions>().BindConfiguration("Csv")
     .Validate(options => options.MaxBytes > 0 && options.MaxTasks > 0).ValidateOnStart();
@@ -40,7 +57,8 @@ builder.Services.AddRequestTimeouts(options => options.AddPolicy("csv", new Requ
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
 {
     var origins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
-    if (origins.Length > 0) policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().WithExposedHeaders("Location");
+    if (origins.Length > 0) policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()
+        .WithExposedHeaders("Location", "Content-Disposition");
 }));
 builder.Services.AddRateLimiter(options =>
 {
@@ -84,9 +102,11 @@ app.MapGet("/health/db", async (AppDbContext db, CancellationToken ct) =>
 foreach (var prefix in new[] { "", "/api/v1" })
 {
     app.MapGroup(prefix + "/auth").MapAuthEndpoints();
-    app.MapGroup(prefix + "/sessions").RequireAuthorization()
+    app.MapGroup(prefix + "/sessions").RequireAuthorization("HostAccount")
         .MapSessionEndpoints().MapImportEndpoints().MapEstimationEndpoints();
 }
+app.MapGroup("/api/v1/sessions").RequireAuthorization().MapCollaboration();
+app.MapHub<SessionHub>(sessionHubPath, options => options.CloseOnAuthenticationExpiration = true).RequireAuthorization();
 if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
 {
     await using var scope = app.Services.CreateAsyncScope();

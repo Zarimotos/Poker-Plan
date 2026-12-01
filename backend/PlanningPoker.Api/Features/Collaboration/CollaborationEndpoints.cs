@@ -1,0 +1,297 @@
+using System.Data;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.BearerToken;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using PlanningPoker.Api.Data;
+using PlanningPoker.Api.Features.Estimation;
+using PlanningPoker.Api.Features.Sessions;
+using PlanningPoker.Api.Infrastructure;
+using PlanningPoker.Api.Models;
+
+namespace PlanningPoker.Api.Features.Collaboration;
+
+internal static class CollaborationEndpoints
+{
+    public sealed record JoinRequest(string InviteCode, string DisplayName);
+    public sealed record OpenRoundRequest(Guid TaskId);
+    public sealed record CommentRequest(string Text);
+
+    public static void MapCollaboration(this RouteGroupBuilder group)
+    {
+        group.MapPost("/join", Join).AllowAnonymous().RequireRateLimiting("auth");
+        group.MapPost("/{sessionId:guid}/invitations", Invite);
+        group.MapGet("/{sessionId:guid}/state", Snapshot);
+        group.MapPost("/{sessionId:guid}/rounds", Open);
+        group.MapPut("/{sessionId:guid}/rounds/{roundId:guid}/vote", Vote);
+        group.MapPost("/{sessionId:guid}/rounds/{roundId:guid}/reveal", Reveal);
+        group.MapPost("/{sessionId:guid}/rounds/{roundId:guid}/finalize", FinalizeRound);
+        group.MapGet("/{sessionId:guid}/tasks/{taskId:guid}/comments", ReadComments);
+        group.MapPost("/{sessionId:guid}/tasks/{taskId:guid}/comments", Comment);
+    }
+
+    private static async Task<IResult> Invite(Guid sessionId, ClaimsPrincipal principal,
+        SessionAccess access, AppDbContext db, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var session = await access.LockOwner(sessionId, principal, ct);
+        EnsureOpen(session);
+        var state = await LoadState(db, sessionId, ct);
+        state.InviteCode ??= Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return Results.Ok(new { state.InviteCode });
+    }
+
+    private static async Task<IResult> Join(JoinRequest request, SessionAccess access, AppDbContext db,
+        SessionChanges changes, IOptionsMonitor<BearerTokenOptions> options, TimeProvider clock, CancellationToken ct)
+    {
+        var name = request.DisplayName?.Trim();
+        if (string.IsNullOrEmpty(name) || name.Length > 100)
+            throw new ApiException(400, "INVALID_DISPLAY_NAME", "Укажите имя длиной от 1 до 100 символов.");
+        if (request.InviteCode?.Length != 32)
+            throw InvalidInvite();
+        var code = request.InviteCode.ToUpperInvariant();
+        var invitation = await db.Collaboration.AsNoTracking().SingleOrDefaultAsync(state => state.InviteCode == code, ct)
+            ?? throw InvalidInvite();
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var session = await access.Lock(invitation.SessionId, ct);
+        EnsureOpen(session);
+        var state = await LoadState(db, session.Id, ct);
+        var room = ReadRoom(state);
+        if (room.Participants.Count >= 100)
+            throw new ApiException(409, "SESSION_FULL", "Достигнут лимит участников сессии.");
+        var participant = new Participant(Guid.NewGuid(), name);
+        room.Participants.Add(participant);
+        await Save(db, state, room, session, ct);
+        await tx.CommitAsync(ct);
+        await changes.Publish(session);
+
+        const int expiresIn = 7 * 24 * 60 * 60;
+        var identity = new ClaimsIdentity([
+            new Claim(RoomAccess.GuestId, participant.Id.ToString()),
+            new Claim(RoomAccess.GuestSession, session.Id.ToString())
+        ], BearerTokenDefaults.AuthenticationScheme);
+        var properties = new AuthenticationProperties { ExpiresUtc = clock.GetUtcNow().AddSeconds(expiresIn) };
+        var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity), properties,
+            BearerTokenDefaults.AuthenticationScheme + ":AccessToken");
+        var participantToken = options.Get(BearerTokenDefaults.AuthenticationScheme).BearerTokenProtector.Protect(ticket);
+        return Results.Ok(new { sessionId = session.Id, participantId = participant.Id, participantToken, expiresIn });
+    }
+
+    private static async Task<IResult> Snapshot(Guid sessionId, ClaimsPrincipal principal,
+        AppDbContext db, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        var session = await ReadSession(db, sessionId, ct);
+        var actor = RoomAccess.RequireMember(session, principal);
+        var state = await db.Collaboration.AsNoTracking().SingleOrDefaultAsync(item => item.SessionId == sessionId, ct);
+        var room = ReadRoom(state);
+        var current = session.Status == SessionStatus.IN_PROGRESS ? await CurrentTask(db, sessionId, ct) : null;
+        var round = room.Rounds.LastOrDefault();
+        var role = RoomAccess.IsHost(session, principal) ? "HOST" : "PARTICIPANT";
+        var participants = room.Participants.Prepend(new Participant(session.OwnerId!.Value, session.HostName))
+            .Select(person => new { person.Id, person.DisplayName, role = person.Id == session.OwnerId ? "HOST" : "PARTICIPANT",
+                hasVoted = round?.Votes.ContainsKey(person.Id) == true }).ToArray();
+        var visibleVotes = round is { Phase: not "VOTING" }
+            ? round.Votes.Select(vote => new { participantId = vote.Key, storyPoints = vote.Value }).ToArray()
+            : null;
+        await tx.CommitAsync(ct);
+        return Results.Ok(new
+        {
+            sessionId, session.Revision, status = session.Status, role, participantId = actor,
+            currentTask = current is null ? null : TaskResponse.From(current, current.Id),
+            storyPointScale = EstimationEndpoints.StoryPointScale,
+            participants,
+            round = round is null ? null : new { round.Id, round.TaskId, round.Phase,
+                ownVote = round.Votes.TryGetValue(actor, out var own) ? own : (decimal?)null,
+                votes = visibleVotes,
+                statistics = visibleVotes is { Length: > 0 } ? new
+                {
+                    voteCount = visibleVotes.Length,
+                    min = visibleVotes.Min(vote => vote.storyPoints),
+                    max = visibleVotes.Max(vote => vote.storyPoints),
+                    average = visibleVotes.Average(vote => vote.storyPoints)
+                } : null,
+                round.FinalStoryPoints }
+        });
+    }
+
+    private static async Task<IResult> Open(Guid sessionId, OpenRoundRequest request, ClaimsPrincipal principal,
+        SessionAccess access, AppDbContext db, SessionChanges changes, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var session = await access.LockOwner(sessionId, principal, ct);
+        var state = await LoadState(db, sessionId, ct);
+        var room = ReadRoom(state);
+        var previous = room.Rounds.SingleOrDefault(round => round.TaskId == request.TaskId);
+        if (previous is not null) return Results.Ok(new { roundId = previous.Id, session.Revision });
+        var current = session.Status == SessionStatus.IN_PROGRESS ? await CurrentTask(db, sessionId, ct) : null;
+        if (current is null || current.Id != request.TaskId)
+            throw new ApiException(409, "TASK_NOT_CURRENT", "Раунд можно открыть для текущей задачи.");
+        var round = new Round(Guid.NewGuid(), current.Id, []);
+        room.Rounds.Add(round);
+        await Save(db, state, room, session, ct);
+        await tx.CommitAsync(ct);
+        await changes.Publish(session);
+        return Results.Ok(new { roundId = round.Id, session.Revision });
+    }
+
+    private static async Task<IResult> Vote(Guid sessionId, Guid roundId, EstimateRequest request,
+        ClaimsPrincipal principal, SessionAccess access, AppDbContext db, SessionChanges changes, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var session = await access.Lock(sessionId, ct);
+        var actor = RoomAccess.RequireMember(session, principal);
+        var state = await LoadState(db, sessionId, ct);
+        var room = ReadRoom(state);
+        var round = FindRound(room, roundId);
+        var points = ReadPoints(request);
+        if (round.Votes.TryGetValue(actor, out var old))
+        {
+            if (old == points) return Results.Ok(new { ownVote = points, session.Revision });
+            throw new ApiException(409, "VOTE_ALREADY_CAST", "Голос уже подтверждён.");
+        }
+        if (round.Phase != "VOTING") throw ClosedRound();
+        round.Votes.Add(actor, points);
+        await Save(db, state, room, session, ct);
+        await tx.CommitAsync(ct);
+        await changes.Publish(session);
+        return Results.Ok(new { ownVote = points, session.Revision });
+    }
+
+    private static async Task<IResult> Reveal(Guid sessionId, Guid roundId, ClaimsPrincipal principal,
+        SessionAccess access, AppDbContext db, SessionChanges changes, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var session = await access.LockOwner(sessionId, principal, ct);
+        var state = await LoadState(db, sessionId, ct);
+        var room = ReadRoom(state);
+        var round = FindRound(room, roundId);
+        if (round.Phase != "VOTING") return Results.Ok(new { round.Phase, session.Revision });
+        if (round.Votes.Count == 0)
+            throw new ApiException(409, "NO_VOTES", "Дождитесь хотя бы одного голоса.");
+        round.Phase = "REVEALED";
+        await Save(db, state, room, session, ct);
+        await tx.CommitAsync(ct);
+        await changes.Publish(session);
+        return Results.Ok(new { round.Phase, session.Revision });
+    }
+
+    private static async Task<IResult> FinalizeRound(Guid sessionId, Guid roundId, EstimateRequest request,
+        ClaimsPrincipal principal, SessionAccess access, AppDbContext db, SessionChanges changes, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var session = await access.LockOwner(sessionId, principal, ct);
+        var state = await LoadState(db, sessionId, ct);
+        var room = ReadRoom(state);
+        var round = FindRound(room, roundId);
+        var points = ReadPoints(request);
+        if (round.Phase == "FINALIZED" && round.FinalStoryPoints == points)
+            return Results.Ok(new { round.Phase, round.FinalStoryPoints, session.Revision });
+        if (round.Phase != "REVEALED") throw ClosedRound();
+        var task = await CurrentTask(db, sessionId, ct);
+        if (task is null || task.Id != round.TaskId)
+            throw new ApiException(409, "TASK_NOT_CURRENT", "Текущая задача изменилась.");
+        task.FinalStoryPoints = points;
+        task.UpdatedAt = DateTimeOffset.UtcNow;
+        round.FinalStoryPoints = points;
+        round.Phase = "FINALIZED";
+        await Save(db, state, room, session, ct);
+        await tx.CommitAsync(ct);
+        await changes.Publish(session);
+        return Results.Ok(new { round.Phase, round.FinalStoryPoints, session.Revision });
+    }
+
+    private static async Task<IResult> ReadComments(Guid sessionId, Guid taskId, ClaimsPrincipal principal,
+        AppDbContext db, CancellationToken ct)
+    {
+        RoomAccess.RequireMember(await ReadSession(db, sessionId, ct), principal);
+        await RequireTask(db, sessionId, taskId, ct);
+        var state = await db.Collaboration.AsNoTracking().SingleOrDefaultAsync(item => item.SessionId == sessionId, ct);
+        return Results.Ok(new { items = ReadRoom(state).Comments.Where(comment => comment.TaskId == taskId) });
+    }
+
+    private static async Task<IResult> Comment(Guid sessionId, Guid taskId, CommentRequest request,
+        ClaimsPrincipal principal, SessionAccess access, AppDbContext db, SessionChanges changes, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var session = await access.Lock(sessionId, ct);
+        var actor = RoomAccess.RequireMember(session, principal);
+        EnsureOpen(session);
+        await RequireTask(db, sessionId, taskId, ct);
+        var text = request.Text?.Trim();
+        if (string.IsNullOrEmpty(text) || text.Length > 2000)
+            throw new ApiException(400, "INVALID_COMMENT", "Введите комментарий длиной от 1 до 2000 символов.");
+        var state = await LoadState(db, sessionId, ct);
+        var room = ReadRoom(state);
+        if (room.Comments.Count >= 1000)
+            throw new ApiException(409, "COMMENT_LIMIT", "Достигнут лимит комментариев сессии.");
+        var name = RoomAccess.IsHost(session, principal) ? session.HostName : room.Participants.Single(person => person.Id == actor).DisplayName;
+        var comment = new TaskComment(Guid.NewGuid(), taskId, actor, name, text, DateTimeOffset.UtcNow);
+        room.Comments.Add(comment);
+        await Save(db, state, room, session, ct);
+        await tx.CommitAsync(ct);
+        await changes.Publish(session);
+        return Results.Ok(comment);
+    }
+
+    public static async Task<bool> HasOpenRound(AppDbContext db, Guid sessionId, CancellationToken ct)
+    {
+        var state = await db.Collaboration.FindAsync([sessionId], ct);
+        return ReadRoom(state).Rounds.LastOrDefault() is { Phase: not "FINALIZED" };
+    }
+
+    private static async Task<CollaborationState> LoadState(AppDbContext db, Guid sessionId, CancellationToken ct)
+    {
+        var state = await db.Collaboration.FindAsync([sessionId], ct);
+        if (state is not null) return state;
+        state = new CollaborationState { SessionId = sessionId };
+        db.Collaboration.Add(state);
+        return state;
+    }
+
+    private static Room ReadRoom(CollaborationState? state) =>
+        state is null ? new Room() : JsonSerializer.Deserialize<Room>(state.DataJson)!;
+
+    private static async Task Save(AppDbContext db, CollaborationState state, Room room, PokerSession session, CancellationToken ct)
+    {
+        state.DataJson = JsonSerializer.Serialize(room);
+        SessionChanges.Advance(session);
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static Task<SessionTask?> CurrentTask(AppDbContext db, Guid sessionId, CancellationToken ct) =>
+        db.Tasks.Where(task => task.SessionId == sessionId && task.FinalStoryPoints == null)
+            .OrderBy(task => task.Position).FirstOrDefaultAsync(ct);
+
+    private static async Task<PokerSession> ReadSession(AppDbContext db, Guid sessionId, CancellationToken ct) =>
+        await db.Sessions.AsNoTracking().SingleOrDefaultAsync(session => session.Id == sessionId, ct)
+        ?? throw new ApiException(404, "SESSION_NOT_FOUND", "Сессия не найдена.");
+
+    private static async Task RequireTask(AppDbContext db, Guid sessionId, Guid taskId, CancellationToken ct)
+    {
+        if (!await db.Tasks.AnyAsync(task => task.Id == taskId && task.SessionId == sessionId, ct))
+            throw new ApiException(404, "TASK_NOT_FOUND", "Задача не найдена в этой сессии.");
+    }
+
+    private static decimal ReadPoints(EstimateRequest request) =>
+        request.StoryPoints is { } points && EstimationEndpoints.StoryPointScale.Contains(points) ? points
+        : throw new ApiException(400, "INVALID_STORY_POINTS", "Выберите числовое значение из шкалы SP.");
+
+    private static Round FindRound(Room room, Guid id) =>
+        room.Rounds.SingleOrDefault(round => round.Id == id)
+        ?? throw new ApiException(409, "ROUND_CHANGED", "Раунд не найден. Обновите состояние сессии.");
+
+    private static void EnsureOpen(PokerSession session)
+    {
+        if (session.Status == SessionStatus.COMPLETED)
+            throw new ApiException(409, "SESSION_COMPLETED", "Сессия уже завершена.");
+    }
+
+    private static ApiException InvalidInvite() => new(404, "INVITE_INVALID", "Приглашение не найдено.");
+    private static ApiException ClosedRound() => new(409, "ROUND_CLOSED", "Операция недоступна на текущей стадии раунда.");
+}

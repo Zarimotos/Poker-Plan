@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using PlanningPoker.Api.Models;
+using PlanningPoker.Api.Features.Collaboration;
 
 namespace PlanningPoker.Api.Data;
 
@@ -14,10 +15,17 @@ public class AppDbContext : DbContext
     public DbSet<User> Users => Set<User>();
     public DbSet<SessionTask> Tasks => Set<SessionTask>();
     public DbSet<CsvImport> CsvImports => Set<CsvImport>();
+    public DbSet<UsedRefreshToken> UsedRefreshTokens => Set<UsedRefreshToken>();
+    public DbSet<CollaborationState> Collaboration => Set<CollaborationState>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<CollaborationState>().HasKey(state => state.SessionId);
+        modelBuilder.Entity<CollaborationState>().HasOne<PokerSession>().WithOne()
+            .HasForeignKey<CollaborationState>(state => state.SessionId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<CollaborationState>().HasIndex(state => state.InviteCode).IsUnique();
+        modelBuilder.Entity<CollaborationState>().Property(state => state.DataJson).HasColumnType("jsonb");
         modelBuilder.Entity<SessionTask>().HasOne<PokerSession>().WithMany()
             .HasForeignKey(task => task.SessionId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<SessionTask>().HasIndex(task => new { task.SessionId, task.ExternalId }).IsUnique();

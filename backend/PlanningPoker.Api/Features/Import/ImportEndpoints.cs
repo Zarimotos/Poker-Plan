@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.EntityFrameworkCore;
 using PlanningPoker.Api.Data;
+using PlanningPoker.Api.Features.Collaboration;
 using PlanningPoker.Api.Features.Sessions;
 using PlanningPoker.Api.Infrastructure;
 using PlanningPoker.Api.Models;
@@ -16,11 +17,43 @@ public static class ImportEndpoints
         var csv = group.MapGroup("/{sessionId:guid}/csv");
         csv.WithRequestTimeout("csv");
         csv.MapPost("/preview", Upload);
+        csv.MapGet("/preview", ReadDraft);
         csv.MapPut("/preview", MapColumns);
         csv.MapDelete("/preview/{previewId:guid}", Cancel);
         csv.MapPost("/import", Confirm);
+        csv.MapGet("/export", Export);
         return group;
     }
+
+    private static async Task<IResult> ReadDraft(Guid sessionId, ClaimsPrincipal principal,
+        SessionAccess access, AppDbContext db, CsvValidator validator, CancellationToken ct)
+    {
+        await access.RequireOwner(sessionId, principal, ct);
+        var draft = await db.CsvImports.AsNoTracking().SingleOrDefaultAsync(
+            item => item.SessionId == sessionId && !item.Confirmed, ct)
+            ?? throw new ApiException(404, "CSV_DRAFT_NOT_FOUND", "Черновик импорта не найден.");
+        var document = JsonSerializer.Deserialize<CsvDocument>(draft.DocumentJson)!;
+        var mapping = draft.MappingJson is null ? null : JsonSerializer.Deserialize<List<ColumnMapping>>(draft.MappingJson);
+        var preview = mapping is null ? null : validator.Validate(draft.PreviewId, document, mapping);
+        return Results.Ok(new { draft.PreviewId, columns = Columns(document), totalRows = document.Rows.Count, mapping, preview });
+    }
+
+    private static async Task<IResult> Export(Guid sessionId, ClaimsPrincipal principal,
+        SessionAccess access, AppDbContext db, CancellationToken ct)
+    {
+        var session = await access.RequireOwner(sessionId, principal, ct);
+        if (session.Status != SessionStatus.COMPLETED)
+            throw new ApiException(409, "SESSION_NOT_COMPLETED", "Завершите сессию перед экспортом.");
+        var import = await db.CsvImports.AsNoTracking().SingleOrDefaultAsync(item => item.SessionId == sessionId && item.Confirmed, ct)
+            ?? throw new ApiException(404, "CSV_IMPORT_NOT_FOUND", "Для этой сессии нет импортированного CSV.");
+        var tasks = await db.Tasks.AsNoTracking().Where(task => task.SessionId == sessionId)
+            .OrderBy(task => task.Position).ToListAsync(ct);
+        return Results.File(CsvExport.Write(import, tasks), "text/csv; charset=utf-8",
+            Path.GetFileNameWithoutExtension(import.FileName) + "-results.csv");
+    }
+
+    private static IEnumerable<object> Columns(CsvDocument document) =>
+        document.Headers.Select((name, index) => new { index, name });
 
     private static async Task<IResult> Upload(Guid sessionId, HttpRequest request, ClaimsPrincipal principal,
         SessionAccess access, AppDbContext db, CsvParser parser, CancellationToken ct)
@@ -46,7 +79,7 @@ public static class ImportEndpoints
         import.MappingJson = null;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return Results.Ok(new { import.PreviewId, columns = document.Headers.Select((name, index) => new { index, name }),
+        return Results.Ok(new { import.PreviewId, columns = Columns(document),
             totalRows = document.Rows.Count });
     }
 
@@ -80,7 +113,7 @@ public static class ImportEndpoints
     }
 
     private static async Task<IResult> Confirm(Guid sessionId, ConfirmImportRequest request, ClaimsPrincipal principal,
-        SessionAccess access, AppDbContext db, CsvValidator validator, CancellationToken ct)
+        SessionAccess access, AppDbContext db, CsvValidator validator, SessionChanges changes, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var session = await access.LockOwner(sessionId, principal, ct);
@@ -103,9 +136,10 @@ public static class ImportEndpoints
         db.Tasks.AddRange(tasks);
         import.Confirmed = true;
         session.Status = SessionStatus.TASKS_IMPORTED;
-        session.UpdatedAt = now;
+        SessionChanges.Advance(session);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        await changes.Publish(session);
         return Results.Created($"/api/v1/sessions/{sessionId}/tasks", new { importedCount = tasks.Count });
     }
 
@@ -119,7 +153,7 @@ public static class ImportEndpoints
     {
         var import = await db.CsvImports.FindAsync([sessionId], ct);
         if (import is null || import.PreviewId != previewId)
-            throw new ApiException(409, "STALE_PREVIEW", "Предпросмотр отсутствует или заменён. Загрузите файл заново.");
+            throw new ApiException(409, "STALE_PREVIEW", "Предпросмотр отсутствует или заменён. Обновите черновик.");
         return import;
     }
 }

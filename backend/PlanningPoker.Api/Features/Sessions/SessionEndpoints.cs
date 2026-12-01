@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using PlanningPoker.Api.Data;
@@ -14,6 +15,7 @@ public static class SessionEndpoints
     public static RouteGroupBuilder MapSessionEndpoints(this RouteGroupBuilder group)
     {
         group.MapPost("/", Create);
+        group.MapGet("/", ListActive);
         group.MapGet("/{sessionId}", async (string sessionId, ClaimsPrincipal principal,
             SessionAccess access, CancellationToken ct) =>
         {
@@ -22,6 +24,37 @@ public static class SessionEndpoints
             return Results.Ok(await access.RequireOwner(id, principal, ct));
         });
         return group;
+    }
+
+    private static async Task<IResult> ListActive(string? status, string? cursor, int? limit,
+        ClaimsPrincipal principal, AppDbContext db, CancellationToken ct)
+    {
+        var pageSize = limit ?? 25;
+        if (status is not (null or "active") || pageSize is < 1 or > 100)
+            throw new ApiException(400, "INVALID_SESSION_FILTER", "Поддерживается status=active и limit от 1 до 100.");
+        var owner = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var query = db.Sessions.AsNoTracking().Where(session => session.OwnerId == owner &&
+            session.Status != SessionStatus.COMPLETED);
+        if (cursor is not null)
+        {
+            var parts = cursor.Split('.');
+            if (parts.Length != 2 || !long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)
+                || ticks >= DateTime.MaxValue.Ticks || !Guid.TryParseExact(parts[1], "N", out var id))
+                throw new ApiException(400, "INVALID_CURSOR", "Некорректный курсор списка сессий.");
+            var date = new DateTimeOffset(ticks, TimeSpan.Zero);
+            query = query.Where(session => session.UpdatedAt < date ||
+                session.UpdatedAt == date && session.Id.CompareTo(id) < 0);
+        }
+        var items = await query.OrderByDescending(session => session.UpdatedAt).ThenByDescending(session => session.Id)
+            .Select(session => new { session.Id, session.Name, session.Status, session.CreatedAt, session.UpdatedAt })
+            .Take(pageSize + 1).ToListAsync(ct);
+        string? nextCursor = null;
+        if (items.Count > pageSize)
+        {
+            items.RemoveAt(pageSize);
+            nextCursor = FormattableString.Invariant($"{items[^1].UpdatedAt.UtcTicks}.{items[^1].Id:N}");
+        }
+        return Results.Ok(new { items, nextCursor });
     }
 
     private static async Task<IResult> Create(NewSessionRequest request, HttpContext context,

@@ -22,6 +22,26 @@ namespace PlanningPoker.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("PlanningPoker.Api.Features.Collaboration.CollaborationState", b =>
+                {
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DataJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("InviteCode")
+                        .HasColumnType("text");
+
+                    b.HasKey("SessionId");
+
+                    b.HasIndex("InviteCode")
+                        .IsUnique();
+
+                    b.ToTable("Collaboration");
+                });
+
             modelBuilder.Entity("PlanningPoker.Api.Models.CsvImport", b =>
                 {
                     b.Property<Guid>("SessionId")
@@ -72,6 +92,9 @@ namespace PlanningPoker.Api.Migrations
 
                     b.Property<Guid?>("OwnerId")
                         .HasColumnType("uuid");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -153,6 +176,19 @@ namespace PlanningPoker.Api.Migrations
                     b.ToTable("Tasks");
                 });
 
+            modelBuilder.Entity("PlanningPoker.Api.Models.UsedRefreshToken", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("UsedRefreshTokens");
+                });
+
             modelBuilder.Entity("PlanningPoker.Api.Models.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -177,6 +213,15 @@ namespace PlanningPoker.Api.Migrations
                         .IsUnique();
 
                     b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("PlanningPoker.Api.Features.Collaboration.CollaborationState", b =>
+                {
+                    b.HasOne("PlanningPoker.Api.Models.PokerSession", null)
+                        .WithOne()
+                        .HasForeignKey("PlanningPoker.Api.Features.Collaboration.CollaborationState", "SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PlanningPoker.Api.Models.CsvImport", b =>
