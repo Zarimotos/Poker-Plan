@@ -14,7 +14,7 @@ internal sealed class Room
     public List<TaskComment> Comments { get; init; } = [];
 }
 
-internal sealed record Participant(Guid Id, string DisplayName);
+internal sealed record Participant(Guid Id, string DisplayName, string? JoinAttemptHash = null, DateTimeOffset? ExpiresAt = null);
 internal sealed record TaskComment(Guid Id, Guid TaskId, Guid AuthorId, string DisplayName, string Text, DateTimeOffset CreatedAt);
 internal sealed record Round(Guid Id, Guid TaskId, Dictionary<Guid, decimal> Votes)
 {

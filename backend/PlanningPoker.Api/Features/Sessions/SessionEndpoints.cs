@@ -15,7 +15,7 @@ public static class SessionEndpoints
     public static RouteGroupBuilder MapSessionEndpoints(this RouteGroupBuilder group)
     {
         group.MapPost("/", Create);
-        group.MapGet("/", ListActive);
+        group.MapGet("/", List);
         group.MapGet("/{sessionId}", async (string sessionId, ClaimsPrincipal principal,
             SessionAccess access, CancellationToken ct) =>
         {
@@ -26,15 +26,20 @@ public static class SessionEndpoints
         return group;
     }
 
-    private static async Task<IResult> ListActive(string? status, string? cursor, int? limit,
+    private static async Task<IResult> List(string? status, string? cursor, int? limit,
         ClaimsPrincipal principal, AppDbContext db, CancellationToken ct)
     {
         var pageSize = limit ?? 25;
-        if (status is not (null or "active") || pageSize is < 1 or > 100)
-            throw new ApiException(400, "INVALID_SESSION_FILTER", "Поддерживается status=active и limit от 1 до 100.");
+        if (status is not (null or "all" or "active" or "completed") || pageSize is < 1 or > 100)
+            throw new ApiException(400, "INVALID_SESSION_FILTER", "Допустимы status=all, active и completed, limit от 1 до 100.");
         var owner = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        var query = db.Sessions.AsNoTracking().Where(session => session.OwnerId == owner &&
-            session.Status != SessionStatus.COMPLETED);
+        var query = db.Sessions.AsNoTracking().Where(session => session.OwnerId == owner);
+        query = status switch
+        {
+            "active" => query.Where(session => session.Status != SessionStatus.COMPLETED),
+            "completed" => query.Where(session => session.Status == SessionStatus.COMPLETED),
+            _ => query
+        };
         if (cursor is not null)
         {
             var parts = cursor.Split('.');
@@ -46,7 +51,12 @@ public static class SessionEndpoints
                 session.UpdatedAt == date && session.Id.CompareTo(id) < 0);
         }
         var items = await query.OrderByDescending(session => session.UpdatedAt).ThenByDescending(session => session.Id)
-            .Select(session => new { session.Id, session.Name, session.Status, session.CreatedAt, session.UpdatedAt })
+            .Select(session => new
+            {
+                session.Id, session.Name, session.Status, session.CreatedAt, session.UpdatedAt,
+                totalTasks = db.Tasks.Count(task => task.SessionId == session.Id),
+                estimatedTasks = db.Tasks.Count(task => task.SessionId == session.Id && task.FinalStoryPoints != null)
+            })
             .Take(pageSize + 1).ToListAsync(ct);
         string? nextCursor = null;
         if (items.Count > pageSize)

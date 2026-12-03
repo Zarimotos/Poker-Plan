@@ -35,7 +35,8 @@ public static class ImportEndpoints
         var document = JsonSerializer.Deserialize<CsvDocument>(draft.DocumentJson)!;
         var mapping = draft.MappingJson is null ? null : JsonSerializer.Deserialize<List<ColumnMapping>>(draft.MappingJson);
         var preview = mapping is null ? null : validator.Validate(draft.PreviewId, document, mapping);
-        return Results.Ok(new { draft.PreviewId, columns = Columns(document), totalRows = document.Rows.Count, mapping, preview });
+        return Results.Ok(new { draft.PreviewId, draft.FileName, columns = Columns(document),
+            totalRows = document.Rows.Count, mapping, preview });
     }
 
     private static async Task<IResult> Export(Guid sessionId, ClaimsPrincipal principal,
@@ -80,7 +81,7 @@ public static class ImportEndpoints
         session.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return Results.Ok(new { import.PreviewId, columns = Columns(document),
+        return Results.Ok(new { import.PreviewId, import.FileName, columns = Columns(document),
             totalRows = document.Rows.Count });
     }
 

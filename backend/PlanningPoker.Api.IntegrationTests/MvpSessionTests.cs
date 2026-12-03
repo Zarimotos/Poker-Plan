@@ -99,6 +99,7 @@ public class MvpSessionTests(TestApiFactory factory) : IClassFixture<TestApiFact
         await CsvImportTests.Upload(owner, old, "Id,Title,SP\nB,Second,");
         var draft = await owner.GetFromJsonAsync<JsonElement>(path);
         Assert.Equal(mapped, draft.GetProperty("previewId").GetGuid());
+        Assert.Equal("tasks.csv", draft.GetProperty("fileName").GetString());
         Assert.Equal(mapped, draft.GetProperty("preview").GetProperty("previewId").GetGuid());
         Assert.Equal(3, draft.GetProperty("mapping").GetArrayLength());
         using var forbidden = await outsider.GetAsync(path);
@@ -155,16 +156,22 @@ public class MvpSessionTests(TestApiFactory factory) : IClassFixture<TestApiFact
         using var outsider = await ApiClient.Login(factory);
         var session = await ApiClient.CreateSession(owner);
         var path = $"/api/v1/sessions/{session}";
-        await CsvImportTests.Import(owner, session, "Id,Title,SP\nA,First,");
+        await CsvImportTests.Import(owner, session, "Id,Title,SP\nA,First,\nB,Second,");
         using var invitation = await owner.PostAsync(path + "/invitations", null);
         invitation.EnsureSuccessStatusCode();
         var inviteCode = (await invitation.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("inviteCode").GetString();
         using var guest = factory.CreateClient();
         using var badName = await guest.PostAsJsonAsync("/api/v1/sessions/join", new { inviteCode, displayName = "Guest\0name" });
         Assert.Equal(HttpStatusCode.BadRequest, badName.StatusCode);
-        using var joined = await guest.PostAsJsonAsync("/api/v1/sessions/join", new { inviteCode, displayName = "Guest" });
+        var joinRequest = new { inviteCode, displayName = "Guest", joinAttemptId = Guid.NewGuid() };
+        using var joined = await guest.PostAsJsonAsync("/api/v1/sessions/join", joinRequest);
         joined.EnsureSuccessStatusCode();
         var membership = await joined.Content.ReadFromJsonAsync<JsonElement>();
+        using var retried = await guest.PostAsJsonAsync("/api/v1/sessions/join", joinRequest);
+        retried.EnsureSuccessStatusCode();
+        var recoveredMembership = await retried.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(membership.GetProperty("participantId").GetGuid(),
+            recoveredMembership.GetProperty("participantId").GetGuid());
         var token = new AuthenticationHeaderValue("Bearer", membership.GetProperty("participantToken").GetString());
         guest.DefaultRequestHeaders.Authorization = token;
         using var denied = await outsider.GetAsync(path + "/state");
@@ -214,6 +221,9 @@ public class MvpSessionTests(TestApiFactory factory) : IClassFixture<TestApiFact
         using var resumed = factory.CreateClient();
         resumed.DefaultRequestHeaders.Authorization = token;
         var restored = await resumed.GetFromJsonAsync<JsonElement>(path + "/state");
+        Assert.Equal("Sprint 1", restored.GetProperty("sessionName").GetString());
+        Assert.Equal("Host", restored.GetProperty("host").GetProperty("displayName").GetString());
+        Assert.Equal(2, restored.GetProperty("participants").GetArrayLength());
         Assert.Equal(0, restored.GetProperty("round").GetProperty("ownVote").GetDecimal());
         Assert.True(restored.GetProperty("revision").GetInt64() > snapshot.GetProperty("revision").GetInt64());
         var hidden = await owner.GetFromJsonAsync<JsonElement>(path + "/state");
@@ -234,6 +244,14 @@ public class MvpSessionTests(TestApiFactory factory) : IClassFixture<TestApiFact
         finalized.EnsureSuccessStatusCode();
         var summary = await owner.GetFromJsonAsync<JsonElement>(path + "/summary");
         Assert.Equal(0.5m, summary.GetProperty("totalStoryPoints").GetDecimal());
+        var next = await owner.GetFromJsonAsync<JsonElement>(path + "/state");
+        Assert.Equal("B", next.GetProperty("currentTask").GetProperty("externalId").GetString());
+        Assert.Equal(JsonValueKind.Null, next.GetProperty("round").ValueKind);
+        Assert.True(next.GetProperty("canOpenRound").GetBoolean());
+        Assert.Equal(1, next.GetProperty("progress").GetProperty("estimatedTasks").GetInt32());
+        var last = next.GetProperty("lastCompletedRound");
+        Assert.Equal(taskId, last.GetProperty("taskId").GetGuid());
+        Assert.Equal(0.5m, last.GetProperty("finalStoryPoints").GetDecimal());
     }
 
     private static async Task AssertFirstActive(HttpClient owner, Guid expected)
@@ -293,5 +311,18 @@ public class MvpSessionTests(TestApiFactory factory) : IClassFixture<TestApiFact
         Assert.Equal(0.5m, similar.GetProperty("items")[0].GetProperty("storyPoints").GetDecimal());
         var active = await owner.GetFromJsonAsync<JsonElement>("/api/v1/sessions?status=active");
         Assert.Equal(newSession, Assert.Single(active.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
+        var completed = await owner.GetFromJsonAsync<JsonElement>("/api/v1/sessions?status=completed");
+        var saved = Assert.Single(completed.GetProperty("items").EnumerateArray());
+        Assert.Equal(session, saved.GetProperty("id").GetGuid());
+        Assert.Equal(1, saved.GetProperty("totalTasks").GetInt32());
+        Assert.Equal(1, saved.GetProperty("estimatedTasks").GetInt32());
+        var all = await owner.GetFromJsonAsync<JsonElement>("/api/v1/sessions?status=all");
+        Assert.Equal(2, all.GetProperty("items").GetArrayLength());
+        using var repeated = await owner.GetAsync(path + "/csv/export");
+        repeated.EnsureSuccessStatusCode();
+        Assert.Equal(csv, await repeated.Content.ReadAsStringAsync());
+        var after = await owner.GetFromJsonAsync<JsonElement>("/api/v1/sessions?status=completed");
+        Assert.Equal(saved.GetProperty("updatedAt").GetDateTimeOffset(),
+            after.GetProperty("items")[0].GetProperty("updatedAt").GetDateTimeOffset());
     }
 }

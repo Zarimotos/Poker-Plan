@@ -16,7 +16,7 @@ namespace PlanningPoker.Api.Features.Collaboration;
 
 internal static class CollaborationEndpoints
 {
-    public sealed record JoinRequest(string InviteCode, string DisplayName);
+    public sealed record JoinRequest(string InviteCode, string DisplayName, Guid? JoinAttemptId = null);
     public sealed record OpenRoundRequest(Guid TaskId);
     public sealed record CommentRequest(string Text);
 
@@ -52,6 +52,8 @@ internal static class CollaborationEndpoints
         var name = request.DisplayName?.Trim();
         if (string.IsNullOrEmpty(name) || name.Length > 100 || name.Contains('\0'))
             throw new ApiException(400, "INVALID_DISPLAY_NAME", "Укажите имя длиной от 1 до 100 символов без нулевых символов.");
+        if (request.JoinAttemptId is { } attemptId && attemptId.Version != 4)
+            throw new ApiException(400, "INVALID_JOIN_ATTEMPT", "Для попытки входа требуется случайный UUID v4.");
         if (request.InviteCode?.Length != 32)
             throw InvalidInvite();
         var code = request.InviteCode.ToUpperInvariant();
@@ -59,23 +61,35 @@ internal static class CollaborationEndpoints
             ?? throw InvalidInvite();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var session = await access.Lock(invitation.SessionId, ct);
-        EnsureOpen(session);
         var state = await LoadState(db, session.Id, ct);
         var room = ReadRoom(state);
-        if (room.Participants.Count >= 100)
-            throw new ApiException(409, "SESSION_FULL", "Достигнут лимит участников сессии.");
-        var participant = new Participant(Guid.NewGuid(), name);
-        room.Participants.Add(participant);
-        await Save(db, state, room, session, ct);
+        var now = clock.GetUtcNow();
+        var attemptHash = request.JoinAttemptId is { } key ? Convert.ToHexString(SHA256.HashData(key.ToByteArray())) : null;
+        var participant = attemptHash is null ? null : room.Participants.SingleOrDefault(person => person.JoinAttemptHash == attemptHash);
+        var joined = participant is null;
+        if (participant is null)
+        {
+            EnsureOpen(session);
+            if (room.Participants.Count >= 100)
+                throw new ApiException(409, "SESSION_FULL", "Достигнут лимит участников сессии.");
+            participant = new Participant(Guid.NewGuid(), name, attemptHash, now.AddDays(7));
+            room.Participants.Add(participant);
+            await Save(db, state, room, session, ct);
+        }
+        else if (participant.DisplayName != name || participant.ExpiresAt <= now)
+        {
+            throw new ApiException(409, "JOIN_ATTEMPT_REUSED", "Создайте новую попытку подключения.");
+        }
         await tx.CommitAsync(ct);
-        await changes.Publish(session);
+        if (joined) await changes.Publish(session);
 
-        const int expiresIn = 7 * 24 * 60 * 60;
         var identity = new ClaimsIdentity([
             new Claim(RoomAccess.GuestId, participant.Id.ToString()),
             new Claim(RoomAccess.GuestSession, session.Id.ToString())
         ], BearerTokenDefaults.AuthenticationScheme);
-        var properties = new AuthenticationProperties { ExpiresUtc = clock.GetUtcNow().AddSeconds(expiresIn) };
+        var expiration = participant.ExpiresAt!.Value;
+        var expiresIn = (int)Math.Max(0, Math.Ceiling((expiration - clock.GetUtcNow()).TotalSeconds));
+        var properties = new AuthenticationProperties { ExpiresUtc = expiration };
         var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity), properties,
             BearerTokenDefaults.AuthenticationScheme + ":AccessToken");
         var participantToken = options.Get(BearerTokenDefaults.AuthenticationScheme).BearerTokenProtector.Protect(ticket);
@@ -91,8 +105,12 @@ internal static class CollaborationEndpoints
         var state = await db.Collaboration.AsNoTracking().SingleOrDefaultAsync(item => item.SessionId == sessionId, ct);
         var room = ReadRoom(state);
         var current = session.Status == SessionStatus.IN_PROGRESS ? await CurrentTask(db, sessionId, ct) : null;
-        var round = room.Rounds.LastOrDefault();
-        var role = RoomAccess.IsHost(session, principal) ? "HOST" : "PARTICIPANT";
+        var round = current is null ? null : room.Rounds.SingleOrDefault(candidate => candidate.TaskId == current.Id);
+        var lastCompletedRound = room.Rounds.LastOrDefault(candidate => candidate.Phase == "FINALIZED");
+        var isHost = RoomAccess.IsHost(session, principal);
+        var progress = await db.Tasks.Where(task => task.SessionId == sessionId).GroupBy(_ => 1)
+            .Select(tasks => new { totalTasks = tasks.Count(), estimatedTasks = tasks.Count(task => task.FinalStoryPoints != null) })
+            .SingleOrDefaultAsync(ct) ?? new { totalTasks = 0, estimatedTasks = 0 };
         var participants = room.Participants.Prepend(new Participant(session.OwnerId!.Value, session.HostName))
             .Select(person => new { person.Id, person.DisplayName, role = person.Id == session.OwnerId ? "HOST" : "PARTICIPANT",
                 hasVoted = round?.Votes.ContainsKey(person.Id) == true }).ToArray();
@@ -102,8 +120,16 @@ internal static class CollaborationEndpoints
         await tx.CommitAsync(ct);
         return Results.Ok(new
         {
-            sessionId, session.Revision, status = session.Status, role, participantId = actor,
+            sessionId, session.Revision, sessionName = session.Name, status = session.Status,
+            role = isHost ? "HOST" : "PARTICIPANT", participantId = actor,
+            host = new { id = session.OwnerId, displayName = session.HostName },
+            progress,
             currentTask = current is null ? null : TaskResponse.From(current, current.Id),
+            canOpenRound = isHost && current is not null && round is null,
+            lastCompletedRound = lastCompletedRound is null ? null : new
+            {
+                lastCompletedRound.Id, lastCompletedRound.TaskId, lastCompletedRound.Phase, lastCompletedRound.FinalStoryPoints
+            },
             storyPointScale = EstimationEndpoints.StoryPointScale,
             participants,
             round = round is null ? null : new { round.Id, round.TaskId, round.Phase,
