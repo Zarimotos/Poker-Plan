@@ -4,7 +4,15 @@ public sealed class CollaborationState
 {
     public Guid SessionId { get; set; }
     public string? InviteCode { get; set; }
+    public string? ShortCode { get; set; }
     public string DataJson { get; set; } = "{}";
+}
+
+public sealed class GuestJoinAttempt
+{
+    public required string Id { get; set; }
+    public Guid SessionId { get; set; }
+    public string? ShortCode { get; set; }
 }
 
 internal sealed class Room

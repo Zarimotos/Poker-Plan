@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using PlanningPoker.Api.Models;
 using PlanningPoker.Api.Features.Collaboration;
+using PlanningPoker.Api.Features.Estimation;
 
 namespace PlanningPoker.Api.Data;
 
@@ -17,16 +18,25 @@ public class AppDbContext : DbContext
     public DbSet<CsvImport> CsvImports => Set<CsvImport>();
     public DbSet<UsedRefreshToken> UsedRefreshTokens => Set<UsedRefreshToken>();
     public DbSet<CollaborationState> Collaboration => Set<CollaborationState>();
+    public DbSet<GuestJoinAttempt> GuestJoinAttempts => Set<GuestJoinAttempt>();
+    public DbSet<SessionHistory> History => Set<SessionHistory>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<SessionHistory>().HasKey(history => history.SessionId);
+        modelBuilder.Entity<SessionHistory>().HasOne<PokerSession>().WithOne()
+            .HasForeignKey<SessionHistory>(history => history.SessionId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<SessionHistory>().Property(history => history.DataJson).HasColumnType("jsonb");
         modelBuilder.Entity<UsedRefreshToken>().HasIndex(token => token.ExpiresAt);
         modelBuilder.Entity<CollaborationState>().HasKey(state => state.SessionId);
         modelBuilder.Entity<CollaborationState>().HasOne<PokerSession>().WithOne()
             .HasForeignKey<CollaborationState>(state => state.SessionId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<CollaborationState>().HasIndex(state => state.InviteCode).IsUnique();
+        modelBuilder.Entity<CollaborationState>().HasIndex(state => state.ShortCode).IsUnique();
         modelBuilder.Entity<CollaborationState>().Property(state => state.DataJson).HasColumnType("jsonb");
+        modelBuilder.Entity<GuestJoinAttempt>().HasOne<PokerSession>().WithMany()
+            .HasForeignKey(attempt => attempt.SessionId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<SessionTask>().HasOne<PokerSession>().WithMany()
             .HasForeignKey(task => task.SessionId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<SessionTask>().HasIndex(task => new { task.SessionId, task.ExternalId }).IsUnique();

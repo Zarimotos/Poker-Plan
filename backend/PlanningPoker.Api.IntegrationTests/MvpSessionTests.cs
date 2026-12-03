@@ -22,31 +22,27 @@ namespace PlanningPoker.Api.IntegrationTests;
 public class MvpSessionTests(TestApiFactory factory) : IClassFixture<TestApiFactory>
 {
     [Fact]
-    public async Task SimilarityCorpusKeepsLatestEvaluationWhenCutoffFallsInsideSession()
+    public async Task HistoryCanBeReplacedAndDeletedBeforeStart()
     {
         using var owner = await ApiClient.Login(factory);
-        var historicalId = await ApiClient.CreateSession(owner);
-        var current = await ApiClient.CreateSession(owner);
-        await CsvImportTests.Import(owner, current, "Id,Title,SP\nX,Password reset,");
-        using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var historical = (await db.Sessions.FindAsync(historicalId))!;
-        historical.Status = SessionStatus.COMPLETED;
-        var now = DateTimeOffset.UtcNow;
-        db.Tasks.AddRange(Enumerable.Range(1, 1001).Select(index => new SessionTask
-        {
-            Id = Guid.Parse($"00000000-0000-0000-0000-{index:D12}"),
-            SessionId = historicalId, ExternalId = index.ToString(), Position = index,
-            Title = index == 1001 ? "Password reset" : "Unrelated",
-            CreatedAt = now.AddDays(-1), UpdatedAt = index == 1001 ? now : now.AddDays(-1),
-            FinalStoryPoints = 5
-        }));
-        await db.SaveChangesAsync();
-
-        var tasks = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/sessions/{current}/tasks");
-        var taskId = tasks.GetProperty("tasks")[0].GetProperty("id").GetGuid();
-        var response = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/sessions/{current}/tasks/{taskId}/similar");
-        Assert.Equal("Password reset", Assert.Single(response.GetProperty("items").EnumerateArray()).GetProperty("title").GetString());
+        var session = await ApiClient.CreateSession(owner);
+        var path = $"/api/v1/sessions/{session}/history";
+        const string valid = "id,title,storyPoints\nH1,Password reset,5";
+        using var uploaded = await PutHistory(owner, path, valid + "\nH2,Missing points,");
+        uploaded.EnsureSuccessStatusCode();
+        var report = await uploaded.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(1, report.GetProperty("acceptedRows").GetInt32());
+        Assert.Equal(3, report.GetProperty("errors")[0].GetProperty("rowNumber").GetInt32());
+        using var rejected = await PutHistory(owner, path, "id,title,storyPoints\n,,");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, rejected.StatusCode);
+        var saved = await owner.GetFromJsonAsync<JsonElement>(path);
+        Assert.Equal(2, saved.GetProperty("totalRows").GetInt32());
+        using var replaced = await PutHistory(owner, path, valid);
+        replaced.EnsureSuccessStatusCode();
+        using var deleted = await owner.DeleteAsync(path);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        using var missing = await owner.GetAsync(path);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
 
     [Fact]
@@ -157,17 +153,28 @@ public class MvpSessionTests(TestApiFactory factory) : IClassFixture<TestApiFact
         var session = await ApiClient.CreateSession(owner);
         var path = $"/api/v1/sessions/{session}";
         await CsvImportTests.Import(owner, session, "Id,Title,SP\nA,First,\nB,Second,");
+        using var historical = await PutHistory(owner, path + "/history", "id,title,storyPoints\nH1,First,3");
+        historical.EnsureSuccessStatusCode();
         using var invitation = await owner.PostAsync(path + "/invitations", null);
         invitation.EnsureSuccessStatusCode();
-        var inviteCode = (await invitation.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("inviteCode").GetString();
+        var invite = await invitation.Content.ReadFromJsonAsync<JsonElement>();
+        var inviteCode = invite.GetProperty("inviteCode").GetString()!.ToLowerInvariant();
+        Assert.Matches("^[a-z]{6}$", inviteCode);
+        var inviteToken = invite.GetProperty("invitePath").GetString()!.Split('/')[^1];
         using var guest = factory.CreateClient();
+        using var preview = await guest.PostAsJsonAsync("/api/v1/sessions/join/preview", new { inviteCode });
+        preview.EnsureSuccessStatusCode();
+        var room = await preview.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Sprint 1", room.GetProperty("sessionName").GetString());
+        Assert.Equal(inviteToken, room.GetProperty("inviteToken").GetString());
         using var badName = await guest.PostAsJsonAsync("/api/v1/sessions/join", new { inviteCode, displayName = "Guest\0name" });
         Assert.Equal(HttpStatusCode.BadRequest, badName.StatusCode);
         var joinRequest = new { inviteCode, displayName = "Guest", joinAttemptId = Guid.NewGuid() };
         using var joined = await guest.PostAsJsonAsync("/api/v1/sessions/join", joinRequest);
         joined.EnsureSuccessStatusCode();
         var membership = await joined.Content.ReadFromJsonAsync<JsonElement>();
-        using var retried = await guest.PostAsJsonAsync("/api/v1/sessions/join", joinRequest);
+        using var retried = await guest.PostAsJsonAsync("/api/v1/sessions/join",
+            new { inviteToken, joinRequest.displayName, joinRequest.joinAttemptId });
         retried.EnsureSuccessStatusCode();
         var recoveredMembership = await retried.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(membership.GetProperty("participantId").GetGuid(),
@@ -212,6 +219,12 @@ public class MvpSessionTests(TestApiFactory factory) : IClassFixture<TestApiFact
         Assert.Equal(snapshot.GetProperty("revision").GetInt64(),
             update.GetProperty("arguments")[0].GetProperty("revision").GetInt64());
         var taskId = snapshot.GetProperty("currentTask").GetProperty("id").GetGuid();
+        using var historyForbidden = await guest.GetAsync(path + "/history");
+        Assert.Equal(HttpStatusCode.Forbidden, historyForbidden.StatusCode);
+        var hostReference = await owner.GetStringAsync(path + $"/tasks/{taskId}/similar");
+        var guestReference = await guest.GetStringAsync(path + $"/tasks/{taskId}/similar");
+        Assert.Equal(hostReference, guestReference);
+        Assert.Contains("H1", guestReference);
         using var opened = await owner.PostAsJsonAsync(path + "/rounds", new { taskId });
         opened.EnsureSuccessStatusCode();
         var roundId = (await opened.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("roundId").GetGuid();
@@ -252,6 +265,28 @@ public class MvpSessionTests(TestApiFactory factory) : IClassFixture<TestApiFact
         var last = next.GetProperty("lastCompletedRound");
         Assert.Equal(taskId, last.GetProperty("taskId").GetGuid());
         Assert.Equal(0.5m, last.GetProperty("finalStoryPoints").GetDecimal());
+        var nextId = next.GetProperty("currentTask").GetProperty("id").GetGuid();
+        using var second = await owner.PostAsJsonAsync(path + $"/tasks/{nextId}/estimate", new { storyPoints = 1 });
+        second.EnsureSuccessStatusCode();
+        using var complete = await owner.PostAsync(path + "/complete", null);
+        complete.EnsureSuccessStatusCode();
+        var guestSummary = await guest.GetFromJsonAsync<JsonElement>(path + "/summary");
+        Assert.Equal(1.5m, guestSummary.GetProperty("totalStoryPoints").GetDecimal());
+        using var closed = await guest.PostAsJsonAsync("/api/v1/sessions/join", new { inviteToken, displayName = "Late guest" });
+        Assert.Equal(HttpStatusCode.Conflict, closed.StatusCode);
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var completedRoom = await db.Collaboration.AsNoTracking().SingleAsync(item => item.SessionId == session);
+        Assert.Null(completedRoom.ShortCode);
+        var nextSession = await ApiClient.CreateSession(owner);
+        using var nextInvitation = await owner.PostAsync($"/api/v1/sessions/{nextSession}/invitations", null);
+        nextInvitation.EnsureSuccessStatusCode();
+        await db.Collaboration.Where(item => item.SessionId == nextSession)
+            .ExecuteUpdateAsync(update => update.SetProperty(item => item.ShortCode, inviteCode.ToUpperInvariant()));
+        using var replayedAfterClose = await guest.PostAsJsonAsync("/api/v1/sessions/join", joinRequest);
+        replayedAfterClose.EnsureSuccessStatusCode();
+        var replay = await replayedAfterClose.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(session, replay.GetProperty("sessionId").GetGuid());
+        Assert.Equal(membership.GetProperty("participantId").GetGuid(), replay.GetProperty("participantId").GetGuid());
     }
 
     private static async Task AssertFirstActive(HttpClient owner, Guid expected)
@@ -306,9 +341,17 @@ public class MvpSessionTests(TestApiFactory factory) : IClassFixture<TestApiFact
         await CsvImportTests.Import(owner, newSession, "Id,Title,SP\nX,Password reset,");
         var tasks = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/sessions/{newSession}/tasks");
         var target = tasks.GetProperty("tasks")[0].GetProperty("id").GetGuid();
+        var history = $"/api/v1/sessions/{newSession}/history";
+        using var loaded = await PutHistory(owner, history, "id,title,storyPoints,description\nH1,Password reset,0.5,Historical task");
+        loaded.EnsureSuccessStatusCode();
+        using var startNew = await owner.PostAsync($"/api/v1/sessions/{newSession}/start", null);
+        startNew.EnsureSuccessStatusCode();
+        using var locked = await owner.DeleteAsync(history);
+        Assert.Equal(HttpStatusCode.Conflict, locked.StatusCode);
         var similar = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/sessions/{newSession}/tasks/{target}/similar");
         Assert.Equal("ready", similar.GetProperty("status").GetString());
         Assert.Equal(0.5m, similar.GetProperty("items")[0].GetProperty("storyPoints").GetDecimal());
+        Assert.Equal("H1", similar.GetProperty("items")[0].GetProperty("id").GetString());
         var active = await owner.GetFromJsonAsync<JsonElement>("/api/v1/sessions?status=active");
         Assert.Equal(newSession, Assert.Single(active.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
         var completed = await owner.GetFromJsonAsync<JsonElement>("/api/v1/sessions?status=completed");
@@ -324,5 +367,12 @@ public class MvpSessionTests(TestApiFactory factory) : IClassFixture<TestApiFact
         var after = await owner.GetFromJsonAsync<JsonElement>("/api/v1/sessions?status=completed");
         Assert.Equal(saved.GetProperty("updatedAt").GetDateTimeOffset(),
             after.GetProperty("items")[0].GetProperty("updatedAt").GetDateTimeOffset());
+    }
+
+    private static async Task<HttpResponseMessage> PutHistory(HttpClient owner, string path, string csv)
+    {
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(csv), "file", "history.csv");
+        return await owner.PutAsync(path, form);
     }
 }

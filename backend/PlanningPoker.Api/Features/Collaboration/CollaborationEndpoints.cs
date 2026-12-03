@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using PlanningPoker.Api.Data;
 using PlanningPoker.Api.Features.Estimation;
 using PlanningPoker.Api.Features.Sessions;
@@ -16,13 +17,15 @@ namespace PlanningPoker.Api.Features.Collaboration;
 
 internal static class CollaborationEndpoints
 {
-    public sealed record JoinRequest(string InviteCode, string DisplayName, Guid? JoinAttemptId = null);
+    public sealed record JoinRequest(string? InviteCode, string DisplayName, Guid? JoinAttemptId = null, string? InviteToken = null);
+    public sealed record PreviewInvitationRequest(string? InviteCode, string? InviteToken);
     public sealed record OpenRoundRequest(Guid TaskId);
     public sealed record CommentRequest(string Text);
 
     public static void MapCollaboration(this RouteGroupBuilder group)
     {
-        group.MapPost("/join", Join).AllowAnonymous().RequireRateLimiting("auth");
+        group.MapPost("/join", Join).AllowAnonymous().RequireRateLimiting("invitation");
+        group.MapPost("/join/preview", PreviewInvitation).AllowAnonymous().RequireRateLimiting("invitation");
         group.MapPost("/{sessionId:guid}/invitations", Invite);
         group.MapGet("/{sessionId:guid}/state", Snapshot);
         group.MapPost("/{sessionId:guid}/rounds", Open);
@@ -41,9 +44,33 @@ internal static class CollaborationEndpoints
         EnsureOpen(session);
         var state = await LoadState(db, sessionId, ct);
         state.InviteCode ??= Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
-        await db.SaveChangesAsync(ct);
+        for (var attempt = 0; ; attempt++)
+        {
+            state.ShortCode ??= RandomNumberGenerator.GetString("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 6);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                break;
+            }
+            catch (DbUpdateException error) when (attempt < 9 && error.InnerException is PostgresException
+                { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_Collaboration_ShortCode" })
+            {
+                state.ShortCode = null;
+            }
+        }
         await tx.CommitAsync(ct);
-        return Results.Ok(new { state.InviteCode });
+        return Results.Ok(new { inviteCode = state.ShortCode, invitePath = $"/join/{state.InviteCode}" });
+    }
+
+    private static async Task<IResult> PreviewInvitation(PreviewInvitationRequest request, AppDbContext db, CancellationToken ct)
+    {
+        var (code, shortCode) = ReadInvitation(request.InviteCode, request.InviteToken);
+        var preview = await (from state in LookupInvitation(db, code, shortCode)
+            join session in db.Sessions.AsNoTracking() on state.SessionId equals session.Id
+            where session.Status != SessionStatus.COMPLETED
+            select new { sessionName = session.Name, hostName = session.HostName, session.Status, inviteToken = state.InviteCode })
+            .SingleOrDefaultAsync(ct) ?? throw InvalidInvite();
+        return Results.Ok(preview);
     }
 
     private static async Task<IResult> Join(JoinRequest request, SessionAccess access, AppDbContext db,
@@ -54,25 +81,40 @@ internal static class CollaborationEndpoints
             throw new ApiException(400, "INVALID_DISPLAY_NAME", "Укажите имя длиной от 1 до 100 символов без нулевых символов.");
         if (request.JoinAttemptId is { } attemptId && attemptId.Version != 4)
             throw new ApiException(400, "INVALID_JOIN_ATTEMPT", "Для попытки входа требуется случайный UUID v4.");
-        if (request.InviteCode?.Length != 32)
-            throw InvalidInvite();
-        var code = request.InviteCode.ToUpperInvariant();
-        var invitation = await db.Collaboration.AsNoTracking().SingleOrDefaultAsync(state => state.InviteCode == code, ct)
+        var (code, shortCode) = ReadInvitation(request.InviteCode, request.InviteToken);
+        var attemptHash = request.JoinAttemptId is { } key ? Convert.ToHexString(SHA256.HashData(key.ToByteArray())) : null;
+        var binding = attemptHash is null ? null : await db.GuestJoinAttempts.AsNoTracking()
+            .SingleOrDefaultAsync(attempt => attempt.Id == attemptHash, ct);
+        var invitations = binding is null ? LookupInvitation(db, code, shortCode) :
+            db.Collaboration.AsNoTracking().Where(state => state.SessionId == binding.SessionId
+                && (shortCode ? binding.ShortCode == code : state.InviteCode == code));
+        var invitation = await invitations.SingleOrDefaultAsync(ct)
             ?? throw InvalidInvite();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var session = await access.Lock(invitation.SessionId, ct);
         var state = await LoadState(db, session.Id, ct);
         var room = ReadRoom(state);
         var now = clock.GetUtcNow();
-        var attemptHash = request.JoinAttemptId is { } key ? Convert.ToHexString(SHA256.HashData(key.ToByteArray())) : null;
         var participant = attemptHash is null ? null : room.Participants.SingleOrDefault(person => person.JoinAttemptHash == attemptHash);
         var joined = participant is null;
         if (participant is null)
         {
+            if (shortCode && state.ShortCode != code) throw InvalidInvite();
             EnsureOpen(session);
             if (room.Participants.Count >= 100)
                 throw new ApiException(409, "SESSION_FULL", "Достигнут лимит участников сессии.");
             participant = new Participant(Guid.NewGuid(), name, attemptHash, now.AddDays(7));
+            if (attemptHash is not null)
+            {
+                var accepted = await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"""
+                    INSERT INTO "GuestJoinAttempts" ("Id", "SessionId", "ShortCode")
+                    VALUES ({attemptHash}, {session.Id}, {(shortCode ? code : null)})
+                    ON CONFLICT DO NOTHING
+                    """, ct);
+                if (accepted != 1)
+                    throw new ApiException(409, "JOIN_ATTEMPT_REUSED", "Создайте новую попытку подключения.");
+            }
             room.Participants.Add(participant);
             await Save(db, state, room, session, ct);
         }
@@ -95,6 +137,19 @@ internal static class CollaborationEndpoints
         var participantToken = options.Get(BearerTokenDefaults.AuthenticationScheme).BearerTokenProtector.Protect(ticket);
         return Results.Ok(new { sessionId = session.Id, participantId = participant.Id, participantToken, expiresIn });
     }
+
+    private static (string Code, bool Short) ReadInvitation(string? inviteCode, string? inviteToken)
+    {
+        if ((inviteCode is null) == (inviteToken is null)) throw InvalidInvite();
+        var code = (inviteCode ?? inviteToken!).Trim().ToUpperInvariant();
+        if (inviteToken is null && code.Length == 7 && code[3] == '-') code = code.Remove(3, 1);
+        if (inviteToken is null && code.Length == 6 && code.All(char.IsAsciiLetterUpper)) return (code, true);
+        if (code.Length == 32 && code.All(char.IsAsciiHexDigit)) return (code, false);
+        throw InvalidInvite();
+    }
+
+    private static IQueryable<CollaborationState> LookupInvitation(AppDbContext db, string code, bool shortCode) =>
+        db.Collaboration.AsNoTracking().Where(state => shortCode ? state.ShortCode == code : state.InviteCode == code);
 
     private static async Task<IResult> Snapshot(Guid sessionId, ClaimsPrincipal principal,
         AppDbContext db, CancellationToken ct)

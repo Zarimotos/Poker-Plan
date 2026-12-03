@@ -21,8 +21,7 @@ public static class EstimationEndpoints
         group.MapPost("/{sessionId:guid}/complete", Complete);
         group.MapGet("/{sessionId:guid}/tasks/current", Current);
         group.MapPost("/{sessionId:guid}/tasks/{taskId:guid}/estimate", Estimate);
-        group.MapGet("/{sessionId:guid}/summary", Summary);
-        group.MapGet("/{sessionId:guid}/tasks/{taskId:guid}/similar", HistoricalTasks.Find);
+        group.MapHistoryManagement();
         return group;
     }
 
@@ -102,12 +101,16 @@ public static class EstimationEndpoints
         return Results.Ok(new { task = TaskResponse.From(task), nextTaskId = next?.Id, hasNextTask = next is not null });
     }
 
-    private static async Task<IResult> Summary(Guid sessionId, ClaimsPrincipal principal, SessionAccess access,
+    internal static async Task<IResult> Summary(Guid sessionId, ClaimsPrincipal principal,
         AppDbContext db, CancellationToken ct)
     {
         // Read the session status and task totals from the same database snapshot.
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
-        var session = await access.RequireOwner(sessionId, principal, ct);
+        var session = await db.Sessions.AsNoTracking().SingleOrDefaultAsync(item => item.Id == sessionId, ct)
+            ?? throw new ApiException(404, "SESSION_NOT_FOUND", "Сессия не найдена.");
+        RoomAccess.RequireMember(session, principal);
+        if (!RoomAccess.IsHost(session, principal) && session.Status != SessionStatus.COMPLETED)
+            throw new ApiException(409, "SESSION_NOT_COMPLETED", "Сводка доступна после завершения сессии.");
         var tasks = await LoadTasks(db, sessionId, ct);
         await transaction.CommitAsync(ct);
         return Results.Ok(new { sessionId, sessionName = session.Name, session.Status,
@@ -129,6 +132,8 @@ public static class EstimationEndpoints
                 || await db.Tasks.AnyAsync(task => task.SessionId == sessionId && task.FinalStoryPoints == null, ct))
                 throw new ApiException(409, "UNFINISHED_TASKS", "Завершите оценку всех задач перед завершением сессии.");
             session.Status = SessionStatus.COMPLETED;
+            var invitation = await db.Collaboration.FindAsync([sessionId], ct);
+            if (invitation is not null) invitation.ShortCode = null;
             SessionChanges.Advance(session);
             await db.SaveChangesAsync(ct);
         }

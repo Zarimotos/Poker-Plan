@@ -67,6 +67,9 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.AddPolicy("invitation", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
@@ -87,8 +90,9 @@ app.UseAuthorization();
 app.UseRequestTimeouts();
 app.Use(async (context, next) =>
 {
-    if (context.Request.Path.Value?.EndsWith("/csv/preview", StringComparison.OrdinalIgnoreCase) == true
-        && HttpMethods.IsPost(context.Request.Method))
+    var path = context.Request.Path.Value?.TrimEnd('/');
+    if (path?.EndsWith("/csv/preview", StringComparison.OrdinalIgnoreCase) == true && HttpMethods.IsPost(context.Request.Method)
+        || path?.EndsWith("/history", StringComparison.OrdinalIgnoreCase) == true && HttpMethods.IsPut(context.Request.Method))
     {
         var limit = (long)context.RequestServices.GetRequiredService<IOptions<CsvOptions>>().Value.MaxBytes + 65536;
         if (context.Request.ContentLength > limit)
@@ -106,6 +110,9 @@ foreach (var prefix in new[] { "", "/api/v1" })
     app.MapGroup(prefix + "/auth").MapAuthEndpoints();
     app.MapGroup(prefix + "/sessions").RequireAuthorization("HostAccount")
         .MapSessionEndpoints().MapImportEndpoints().MapEstimationEndpoints();
+    var members = app.MapGroup(prefix + "/sessions").RequireAuthorization();
+    members.MapGet("/{sessionId:guid}/summary", EstimationEndpoints.Summary);
+    members.MapGet("/{sessionId:guid}/tasks/{taskId:guid}/similar", HistoricalTasks.Find);
 }
 app.MapGroup("/api/v1/sessions").RequireAuthorization().MapCollaboration();
 app.MapHub<SessionHub>(sessionHubPath, options => options.CloseOnAuthenticationExpiration = true).RequireAuthorization();
