@@ -31,6 +31,7 @@ public sealed class CsvParser(IOptions<CsvOptions> options)
     {
         if (text.Contains('\0'))
             throw new ApiException(400, "FILE_INVALID_FORMAT", "CSV содержит недопустимый нулевой символ.");
+        var delimiter = options.Value.Delimiter;
         string[]? headers = null;
         var rows = new List<CsvRow>();
         var position = 0;
@@ -52,8 +53,8 @@ public sealed class CsvParser(IOptions<CsvOptions> options)
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
-                fields.Add(ReadField(text, ref position, ref line));
-                if (position == text.Length || text[position] != ',') break;
+                fields.Add(ReadField(text, delimiter, ref position, ref line));
+                if (position == text.Length || text[position] != delimiter) break;
                 position++;
             }
             if (position < text.Length)
@@ -71,16 +72,16 @@ public sealed class CsvParser(IOptions<CsvOptions> options)
         }
 
         if (headers is null || rows.Count == 0) throw Empty();
-        return new CsvDocument(headers, rows);
+        return new CsvDocument(headers, rows, delimiter);
     }
 
-    private static string ReadField(string text, ref int position, ref int line)
+    private static string ReadField(string text, char delimiter, ref int position, ref int line)
     {
         var firstContent = SkipInlineWhitespace(text, position);
         if (firstContent == text.Length || text[firstContent] != '"')
         {
             var start = position;
-            while (position < text.Length && !IsFieldBoundary(text[position]))
+            while (position < text.Length && !IsFieldBoundary(text[position], delimiter))
                 position++;
             return text[start..position];
         }
@@ -95,7 +96,7 @@ public sealed class CsvParser(IOptions<CsvOptions> options)
                 if (position == text.Length || text[position] != '"')
                 {
                     position = SkipInlineWhitespace(text, position);
-                    if (position < text.Length && !IsFieldBoundary(text[position])) throw Malformed();
+                    if (position < text.Length && !IsFieldBoundary(text[position], delimiter)) throw Malformed();
                     return value.ToString();
                 }
                 position++;
@@ -121,7 +122,7 @@ public sealed class CsvParser(IOptions<CsvOptions> options)
         return position;
     }
 
-    private static bool IsFieldBoundary(char character) => character == ',' || IsLineEnding(character);
+    private static bool IsFieldBoundary(char character, char delimiter) => character == delimiter || IsLineEnding(character);
     private static bool IsLineEnding(char character) => character is '\r' or '\n';
     private static int LineEndingLength(string text, int position) =>
         text[position] == '\r' && position + 1 < text.Length && text[position + 1] == '\n' ? 2 : 1;

@@ -13,7 +13,7 @@ internal static class CsvExport
         var mapping = JsonSerializer.Deserialize<List<ColumnMapping>>(import.MappingJson!)!;
         var target = mapping.Single(column => column.Role == "FINAL_SP_TARGET").ColumnIndex;
         var content = new StringBuilder();
-        WriteRow(content, document.Headers);
+        WriteRow(content, document.Headers, document.Delimiter);
         var next = 0;
         var source = tasks.Select(task => JsonSerializer.Deserialize<string[]>(task.SourceValuesJson)!).ToArray();
         foreach (var row in document.Rows)
@@ -24,18 +24,18 @@ internal static class CsvExport
                 row.Values[target] = tasks[next].FinalStoryPoints!.Value.ToString(CultureInfo.InvariantCulture);
                 next++;
             }
-            WriteRow(content, row.Values);
+            WriteRow(content, row.Values, document.Delimiter);
         }
         if (next != tasks.Count)
             throw new InvalidOperationException("Не удалось сопоставить все импортированные задачи с исходным CSV.");
         return Encoding.UTF8.GetBytes(content.ToString());
     }
 
-    private static void WriteRow(StringBuilder content, string[] fields)
+    private static void WriteRow(StringBuilder content, string[] fields, char delimiter)
     {
         for (var index = 0; index < fields.Length; index++)
         {
-            if (index > 0) content.Append(',');
+            if (index > 0) content.Append(delimiter);
             content.Append('"').Append(fields[index].Replace("\"", "\"\"")).Append('"');
         }
         content.Append("\r\n");

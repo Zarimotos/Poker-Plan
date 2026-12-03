@@ -41,7 +41,10 @@ builder.Services.AddSignalR();
 builder.Services.AddSingleton<SessionChanges>();
 builder.Services.AddScoped<SessionAccess>();
 builder.Services.AddOptions<CsvOptions>().BindConfiguration("Csv")
-    .Validate(options => options.MaxBytes > 0 && options.MaxTasks > 0).ValidateOnStart();
+    .Validate(options => options.MaxBytes > 0 && options.MaxTasks > 0)
+    .Validate(options => CsvOptions.IsValidDelimiter(options.Delimiter),
+        "Csv:Delimiter должен быть одним видимым символом, отличным от двойной кавычки.")
+    .ValidateOnStart();
 builder.Services.AddSingleton<CsvParser>();
 builder.Services.AddSingleton<CsvValidator>();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
