@@ -7,14 +7,14 @@ import { useRoom } from "../hooks/collaboration/useRoom";
 import type { RoomContract } from "../hooks/collaboration/useRoom";
 import { useRoomCommands } from "../hooks/collaboration/useRoomCommands";
 import type { roomView } from "../hooks/collaboration/room-state";
-import { Failure, run } from "../technical/common";
+import { Failure, run } from "./app-controls";
 import {
   HistoryPanel,
   InvitationPanel,
   QueuePanel,
   SimilarPanel,
   SummaryPanel,
-} from "../technical/resources";
+} from "./room-panels";
 import { LobbyWorkflow } from "./host-workflow";
 import { TaskDetails } from "./task-details";
 
@@ -136,7 +136,7 @@ function SessionRoom({ role }: { role: RoomRole }) {
                 Создать другую сессию
               </Link>
             )}
-            {host && active && !summary && (
+            {host && active && snapshot.currentTask && !summary && (
               <Link
                 className="btn btn--secondary"
                 to={paths.summary(snapshot.sessionId) + search}
@@ -359,9 +359,9 @@ function Round({
   const [vote, setVote] = useState<number | null>(null);
   const [final, setFinal] = useState<number | null>(null);
   return (
-    <section>
+    <section className="round-panel" aria-label="Раунд оценки">
       {round.ownVote !== null && (
-        <p>
+        <p className="round-panel__vote">
           Ваш голос <strong>{round.ownVote}</strong> SP
         </p>
       )}
@@ -369,6 +369,7 @@ function Round({
         <>
           {round.ownVote === null && (
             <form
+              className="round-panel__form"
               onSubmit={(event) => {
                 event.preventDefault();
                 if (vote !== null) run(() => commands.vote(vote));
@@ -381,13 +382,19 @@ function Round({
                 onChange={setVote}
                 disabled={!commands.actions.vote}
               />
-              <button disabled={vote === null || !commands.actions.vote}>
+              <button
+                type="submit"
+                className="btn btn--primary"
+                disabled={vote === null || !commands.actions.vote}
+              >
                 Подтвердить голос
               </button>
             </form>
           )}
           {room.role === "HOST" && (
             <button
+              className="btn btn--secondary"
+              type="button"
               disabled={!commands.actions.reveal}
               onClick={() => run(commands.reveal)}
             >
@@ -397,17 +404,18 @@ function Round({
         </>
       )}
       {round.votes && (
-        <section>
+        <section className="round-panel__results">
           <h3>Раскрытые голоса</h3>
-          <ul>
+          <ul className="vote-results">
             {round.votes.map((entry) => (
               <li key={entry.participantId}>
                 {
                   room.participants.find(
                     (person) => person.id === entry.participantId,
                   )?.displayName
-                }{" "}
-                · {entry.storyPoints} SP
+                }
+                {" · "}
+                <strong>{entry.storyPoints} SP</strong>
               </li>
             ))}
           </ul>
@@ -425,6 +433,7 @@ function Round({
       )}
       {room.role === "HOST" && round.phase === "REVEALED" && (
         <form
+          className="round-panel__form"
           onSubmit={(event) => {
             event.preventDefault();
             if (final !== null) run(() => commands.finalize(final));
@@ -437,7 +446,11 @@ function Round({
             onChange={setFinal}
             disabled={!commands.actions.finalize}
           />
-          <button disabled={final === null || !commands.actions.finalize}>
+          <button
+            type="submit"
+            className="btn btn--primary"
+            disabled={final === null || !commands.actions.finalize}
+          >
             Зафиксировать итоговый SP
           </button>
         </form>
@@ -460,9 +473,10 @@ function Scale({
   disabled: boolean;
 }) {
   return (
-    <label>
+    <label className="form-field">
       {label}{" "}
       <select
+        className="form-select"
         value={value ?? ""}
         disabled={disabled}
         onChange={(event) => {
@@ -495,7 +509,7 @@ function Diagnostics({
   error: unknown;
 }) {
   return (
-    <details>
+    <details className="room-diagnostics">
       <summary>Диагностика комнаты</summary>
       <dl>
         <dt>Роль</dt>
@@ -519,7 +533,7 @@ function Diagnostics({
         <dt>Снимок</dt>
         <dd>{synchronization}</dd>
       </dl>
-      <Failure error={error} />
+      <Failure error={error} showCode />
       {children}
     </details>
   );

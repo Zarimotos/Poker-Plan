@@ -4,8 +4,8 @@ import { paths } from "../app/paths";
 import type { RoomContract } from "../hooks/collaboration/useRoom";
 import type { useRoomCommands } from "../hooks/collaboration/useRoomCommands";
 import { useRoomQueue } from "../hooks/collaboration/useRoomResources";
-import { Failure, run } from "../technical/common";
-import { HistoryPanel, InvitationPanel } from "../technical/resources";
+import { Failure, run } from "./app-controls";
+import { HistoryPanel, InvitationPanel } from "./room-panels";
 import { CsvPanel } from "./csv-panel";
 
 function Tasks({ tasks }: { tasks: SessionTask[] }) {

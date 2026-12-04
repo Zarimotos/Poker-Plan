@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { parseInvitation } from "../api/collaboration/invitations";
 import { paths } from "../app/paths";
 import { useJoin } from "../hooks/collaboration/useJoin";
-import { Failure, run } from "../technical/common";
+import { Failure, run } from "./app-controls";
 
 const statuses = {
   CREATED: "Подготовка",

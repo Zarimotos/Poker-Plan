@@ -1,5 +1,5 @@
 import { useBeforeUnload } from "react-router";
-import { run } from "../technical/common";
+import { run } from "./app-controls";
 import { columnRoles, useCsvImport } from "../hooks/import/useCsvImport";
 import type { ColumnRole } from "../hooks/import/useCsvImport";
 
@@ -29,9 +29,6 @@ export function CsvPanel({
   });
   return (
     <section className="card">
-      <div style={{ marginBottom: "0.75rem" }}>
-        <span className="badge badge--primary">Шаг 1 · загрузка бэклога</span>
-      </div>
       <h2 style={{ margin: "0 0 0.75rem", fontSize: "1.125rem" }}>
         Импорт задач из CSV
       </h2>
@@ -58,6 +55,7 @@ export function CsvPanel({
       )}
       {(csv.error || csv.recovery) && (
         <button
+          className="btn btn--secondary"
           type="button"
           disabled={csv.isRestoring || !!csv.pending}
           onClick={() =>
@@ -190,6 +188,7 @@ export function CsvPanel({
             borderTop: "1px solid var(--border-color)",
           }}
         >
+          {preview && <h3>Предпросмотр импорта</h3>}
           {preview && (
             <p
               style={{
@@ -198,8 +197,8 @@ export function CsvPanel({
                 margin: "0 0 0.5rem",
               }}
             >
-              Всего строк: {preview.totalRows}. Готовы к импорту:{" "}
-              {preview.validTasks}. Ошибочных: {preview.invalidRows}.
+              Пригодных строк {preview.validTasks}. Отклонено{" "}
+              {preview.invalidRows}.
             </p>
           )}
           {preview?.warning && (

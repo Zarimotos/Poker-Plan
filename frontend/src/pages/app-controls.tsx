@@ -7,13 +7,24 @@ export function run(action: () => Promise<unknown>) {
     .catch(() => {});
 }
 
-export function Failure({ error }: { error: unknown }) {
+export function Failure({
+  error,
+  showCode = false,
+}: {
+  error: unknown;
+  showCode?: boolean;
+}) {
   if (!error) return null;
   return (
-    <p role="alert">
+    <p role="alert" className="alert alert--error">
       {error instanceof ApiError ? (
         <>
-          <code>{error.code}</code> · {error.message}
+          {showCode && (
+            <>
+              <code>{error.code}</code> ·{" "}
+            </>
+          )}
+          {error.message}
         </>
       ) : (
         "Не удалось выполнить действие."
@@ -34,17 +45,27 @@ export function CopyField({ label, value }: { label: string; value: string }) {
     }
   }
   return (
-    <div className="t1-copy">
-      <label htmlFor={id}>{label}</label>
-      <input
-        id={id}
-        readOnly
-        value={value}
-        onFocus={(event) => event.currentTarget.select()}
-      />
-      <button type="button" onClick={() => void copy()}>
-        Копировать
-      </button>
+    <div className="copy-field">
+      <label className="form-field" htmlFor={id}>
+        {label}
+      </label>
+      <div className="copy-field__controls">
+        <input
+          id={id}
+          className="form-input"
+          readOnly
+          value={value}
+          onFocus={(event) => event.currentTarget.select()}
+        />
+        <button
+          className="btn btn--secondary"
+          type="button"
+          onClick={() => void copy()}
+          aria-label={`Копировать: ${label}`}
+        >
+          Копировать
+        </button>
+      </div>
       {message && <span role="status">{message}</span>}
     </div>
   );

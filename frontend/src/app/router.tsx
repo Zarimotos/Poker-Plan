@@ -52,9 +52,7 @@ function RootLayout() {
             </nav>
           )}
 
-          <div
-            style={{ display: "flex", alignItems: "center", gap: "0.625rem" }}
-          >
+          <div className="app-header__actions">
             {isGuest ? null : auth.status === "authenticated" && auth.user ? (
               <>
                 {!/^\/sessions\/?$/i.test(location.pathname) && (
