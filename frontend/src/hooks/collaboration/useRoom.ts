@@ -73,16 +73,19 @@ export function useRoom(sessionId: string | undefined, role: RoomRole) {
   const query = useQuery<RoomSnapshot | null, ApiError>({
     queryKey: key,
     enabled: !!id && !!actor && !expired,
-    retry: false,
+    retry: (count, error) => count < 2 && !roomAccessLost(error),
+    retryDelay: (attempt) => (attempt + 1) * 350,
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
     refetchOnReconnect: "always",
     refetchInterval: (entry) =>
-      connection === "connected" ||
-      entry.state.data === null ||
-      roomAccessLost(entry.state.error)
+      entry.state.data === null || roomAccessLost(entry.state.error)
         ? false
-        : 15_000,
+        : connection !== "connected" ||
+            entry.state.error ||
+            (entry.state.data?.revision ?? -1) < sync.wanted()
+          ? 15_000
+          : false,
     queryFn: async ({ signal }) => {
       try {
         const incoming = await request((token, session) =>
@@ -167,26 +170,8 @@ export function useRoom(sessionId: string | undefined, role: RoomRole) {
   const revision = snapshot?.revision ?? -1;
   useEffect(() => {
     if (denied || required <= revision) return;
-    const delays = [50, 350, 1_000];
-    let disposed = false;
-    let timer: ReturnType<typeof setTimeout>;
-    function schedule(attempt: number) {
-      timer = setTimeout(() => {
-        void refresh().catch((error: unknown) => {
-          if (
-            !disposed &&
-            !roomAccessLost(error) &&
-            attempt + 1 < delays.length
-          )
-            schedule(attempt + 1);
-        });
-      }, delays[attempt]);
-    }
-    schedule(0);
-    return () => {
-      disposed = true;
-      clearTimeout(timer);
-    };
+    const timer = setTimeout(() => void refresh().catch(() => {}), 50);
+    return () => clearTimeout(timer);
   }, [denied, required, revision, refresh]);
 
   const version = role === "HOST" ? hostConnectionVersion : 0;
@@ -215,6 +200,7 @@ export function useRoom(sessionId: string | undefined, role: RoomRole) {
 
   const fresh =
     !!snapshot && query.isFetchedAfterMount && !error && revision >= required;
+  const synchronization = denied ? "denied" : fresh ? "current" : "pending";
   const view = snapshot ? roomView(snapshot) : undefined;
   return {
     id,
@@ -232,6 +218,7 @@ export function useRoom(sessionId: string | undefined, role: RoomRole) {
     error,
     denied,
     connection: denied ? ("disconnected" as const) : connection,
+    synchronization,
     isLoading: !denied && query.isLoading,
     isRefreshing: query.isFetching,
     isStale:

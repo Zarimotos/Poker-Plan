@@ -6,6 +6,7 @@ import { createQueryClient } from "../src/app/query-client";
 import { AuthProvider } from "../src/hooks/auth/AuthProvider";
 import { writeHostCredentials } from "../src/hooks/auth/host-session-storage";
 import { useRoom } from "../src/hooks/collaboration/useRoom";
+import { connectSession } from "../src/realtime/session-connection";
 import { useSessionList } from "../src/hooks/sessions/useSessionList";
 import { commandResolution } from "../src/hooks/collaboration/round-recovery";
 import {
@@ -60,6 +61,36 @@ afterEach(() => {
   cleanup();
   sessionStorage.clear();
   vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+it("reconciles a failed subscription read while SignalR stays connected", async () => {
+  storeHost();
+  let reads = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof globalThis.fetch>(async (url) => {
+      if (String(url).endsWith("/auth/me")) return Response.json(hostProfile);
+      reads++;
+      if (reads === 2) throw new TypeError("temporary network failure");
+      return Response.json(reads === 1 ? discussionRoom : nextTaskRoom);
+    }),
+  );
+  const { result } = renderHook(() => useRoom(id, "HOST"), {
+    wrapper: provider(),
+  });
+  await waitFor(() => expect(connectSession).toHaveBeenCalledTimes(1));
+  const callbacks = vi.mocked(connectSession).mock.calls[0][2];
+  act(() => {
+    callbacks.status("connected");
+    callbacks.subscribed();
+  });
+  await waitFor(() =>
+    expect(result.current.snapshot?.revision).toBe(nextTaskRoom.revision),
+  );
+  expect(result.current.connection).toBe("connected");
+  expect(result.current.synchronization).toBe("current");
+  expect(reads).toBe(3);
 });
 
 it("keeps a zero vote, locks edits, and tracks separate final SP on the previous task", () => {
