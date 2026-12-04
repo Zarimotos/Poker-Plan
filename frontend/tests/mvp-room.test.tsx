@@ -40,6 +40,11 @@ import { historyApi, rejectedHistoryReport } from "../src/api/history/history";
 import { exportFileName, fetchExport } from "../src/api/import/export";
 import { hostProfile } from "../fixtures/host";
 import {
+  guestAccessDenied,
+  pendingGuestVote,
+  roomCatchUp,
+} from "../fixtures/recovery";
+import {
   discussionRoom,
   guestId,
   guestVotedRoom,
@@ -216,18 +221,20 @@ afterEach(() => {
   sessionStorage.clear();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  vi.useRealTimers();
 });
 
-it("reconciles a failed subscription read while SignalR stays connected", async () => {
+it("reconciles after short retries are exhausted on a live SignalR connection", async () => {
   storeHost();
   let reads = 0;
+  let offline = false;
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof globalThis.fetch>(async (url) => {
       if (String(url).endsWith("/auth/me")) return Response.json(hostProfile);
       reads++;
-      if (reads === 2) throw new TypeError("temporary network failure");
-      return Response.json(reads === 1 ? discussionRoom : nextTaskRoom);
+      if (offline) throw new TypeError(roomCatchUp.error.message);
+      return Response.json(reads === 1 ? roomCatchUp.snapshot : nextTaskRoom);
     }),
   );
   const { result } = renderHook(() => useRoom(id, "HOST"), {
@@ -235,16 +242,24 @@ it("reconciles a failed subscription read while SignalR stays connected", async 
   });
   await waitFor(() => expect(connectSession).toHaveBeenCalledTimes(1));
   const callbacks = vi.mocked(connectSession).mock.calls[0]![2];
-  act(() => {
-    callbacks.status("connected");
+  vi.useFakeTimers();
+  offline = true;
+  await act(async () => {
+    callbacks.status(roomCatchUp.connection);
     callbacks.subscribed();
+    await vi.advanceTimersByTimeAsync(1_100);
   });
-  await waitFor(() =>
-    expect(result.current.snapshot?.revision).toBe(nextTaskRoom.revision),
-  );
+  await act(async () => vi.advanceTimersByTimeAsync(5));
+  expect(reads).toBe(4);
+  expect(result.current.synchronization).toBe("pending");
+  expect(result.current.snapshot?.revision).toBe(roomCatchUp.snapshot.revision);
+  offline = false;
+  await act(async () => vi.advanceTimersByTimeAsync(15_100));
+  expect(result.current.snapshot?.revision).toBe(roomCatchUp.expectedRevision);
   expect(result.current.connection).toBe("connected");
   expect(result.current.synchronization).toBe("current");
-  expect(reads).toBe(3);
+  await act(async () => vi.advanceTimersByTimeAsync(15_100));
+  expect(reads).toBe(5);
 });
 
 it("keeps a zero vote, locks edits, and tracks separate final SP on the previous task", () => {
@@ -255,11 +270,7 @@ it("keeps a zero vote, locks edits, and tracks separate final SP on the previous
   expect(roomActions(guestVotedRoom, true).reveal).toBe(false);
   expect(roomActions(discussionRoom, true).finalize).toBe(true);
   const old = discussionRoom.round!;
-  expect(
-    commandResolution(guestVotedRoom, {
-      command: { kind: "vote", taskId: old.taskId, roundId: old.id, points: 0 },
-    }),
-  ).toBe("resolved");
+  expect(commandResolution(guestVotedRoom, pendingGuestVote)).toBe("resolved");
   expect(
     commandResolution(guestVotedRoom, {
       command: { kind: "vote", taskId: old.taskId, roundId: old.id, points: 1 },
@@ -315,8 +326,8 @@ it("separates Host and Participant snapshots and hides guest data after access l
     if (offline) throw new TypeError("response lost");
     if (deny)
       return Response.json(
-        { code: "SESSION_NOT_FOUND", message: "Недоступно" },
-        { status: 404 },
+        { code: guestAccessDenied.code, message: guestAccessDenied.message },
+        { status: guestAccessDenied.status },
       );
     return Response.json(guestVotedRoom);
   });
@@ -358,9 +369,20 @@ it.each(["short", "link"])(
   "joins again via a valid %s invitation after guest rejection",
   async (kind) => {
     const sessionId = crypto.randomUUID();
+    const otherSessionId = crypto.randomUUID();
     const inviteToken = crypto.randomUUID().replaceAll("-", "").toUpperCase();
     const invitation = kind === "short" ? "ABCDEF" : inviteToken;
     const joinIds = [crypto.randomUUID(), crypto.randomUUID()];
+    sessionStorage.setItem(
+      "planning-poker.guest.v1." + otherSessionId,
+      JSON.stringify({
+        sessionId: otherSessionId,
+        participantId: guestId,
+        participantToken: "another-guest",
+        expiresAt: Date.now() + 60_000,
+        inviteToken,
+      }),
+    );
     let joined = 0;
     vi.stubGlobal(
       "fetch",
@@ -397,6 +419,7 @@ it.each(["short", "link"])(
     });
     await waitFor(() => expect(room.result.current.denied).toBe(true));
     expect(readGuest(sessionId)).toBeUndefined();
+    expect(guestToken(otherSessionId, guestId)).toBe("another-guest");
     room.unmount();
     const join = renderHook(useJoin, { wrapper });
     expect(join.result.current.existingRoom(invitation)).toBeUndefined();

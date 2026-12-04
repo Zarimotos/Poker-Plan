@@ -23,7 +23,6 @@ async function loseResponse(page: Page, pattern: string, method: string) {
 }
 
 async function join(page: Page, name: string) {
-  await page.getByRole("button", { name: "Проверить приглашение" }).click();
   await page.getByLabel("Отображаемое имя").fill(name);
   await page.getByRole("button", { name: "Подключиться", exact: true }).click();
 }
@@ -36,51 +35,73 @@ async function vote(page: Page, points: string) {
   );
 }
 
+async function login(page: Page, email: string, password: string) {
+  await page.getByLabel("Электронная почта").fill(email);
+  await page.getByLabel("Пароль").fill(password);
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+}
+
 async function createHostSession(
   page: Page,
   name: string,
   email: string,
   password: string,
 ) {
-  await page.goto("/t1/register");
-  await page.getByLabel("Имя", { exact: true }).fill("Ведущий T1");
-  await page.getByLabel("Email").fill(email);
+  await page.goto("/");
+  await page.getByRole("link", { name: "Вход ведущего" }).click();
+  await page.getByRole("link", { name: "Зарегистрироваться" }).click();
+  await page.getByLabel(/^Имя/).fill("Ведущий приёмки");
+  await page.getByLabel("Электронная почта").fill(email);
   await page.getByLabel("Пароль").fill(password);
   await page.getByRole("button", { name: "Зарегистрироваться" }).click();
   await expect(
     page.getByRole("heading", { name: "Вход ведущего" }),
   ).toBeVisible();
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Пароль").fill(password);
-  await page.getByRole("button", { name: "Войти", exact: true }).click();
-  await page.getByLabel("Название сессии").fill(name);
-  await page
-    .getByRole("button", { name: "Создать сессию", exact: true })
-    .click();
+  await login(page, email, password);
+  await expect(page).toHaveURL(/\/sessions$/);
+  await page.getByRole("link", { name: "Создать сессию", exact: true }).click();
+  await page.getByLabel(/^Название/).fill(name);
+  await page.getByRole("button", { name: "Создать", exact: true }).click();
   await expect(page.getByRole("heading", { name })).toBeVisible();
 }
 
 async function signalr(page: Page) {
-  await page.locator("details summary").click();
+  const details = page.locator(".room-diagnostics");
+  if ((await details.getAttribute("open")) === null)
+    await details.locator("summary").click();
   await expect(page.getByTestId("signalr-state")).toHaveText("connected");
 }
 
-test("T1 проводит Host и двух Participant через реальный MVP и восстановление", async ({
+test("Host и два Participant проходят MVP от главной через реальный API", async ({
   browser,
   baseURL,
 }) => {
   const hostContext = await browser.newContext({
     baseURL,
     acceptDownloads: true,
+    viewport: { width: 1440, height: 1000 },
   });
-  const firstContext = await browser.newContext({ baseURL });
-  const secondContext = await browser.newContext({ baseURL });
+  const firstContext = await browser.newContext({
+    baseURL,
+    viewport: { width: 1440, height: 1000 },
+  });
+  const secondContext = await browser.newContext({
+    baseURL,
+    viewport: { width: 1024, height: 768 },
+  });
   const host = await hostContext.newPage();
   const first = await firstContext.newPage();
   const second = await secondContext.newPage();
+  const visited: string[] = [];
+  for (const page of [host, first, second]) {
+    page.on("framenavigated", (frame) => {
+      if (frame === page.mainFrame())
+        visited.push(new URL(frame.url()).pathname);
+    });
+  }
   try {
     const name = `Приёмка ${Date.now()}`;
-    const email = `t1-${Date.now()}@example.test`;
+    const email = `acceptance-${Date.now()}@example.test`;
     const password = "test-host-password";
     let dropSocket: (() => void) | undefined;
     let connections = 0;
@@ -96,11 +117,11 @@ test("T1 проводит Host и двух Participant через реальны
     await createHostSession(host, name, email, password);
     await signalr(host);
     const roomUrl = host.url();
-    await host.goto("/sessions");
+    await host.getByRole("link", { name: "Сессии", exact: true }).click();
     await host.getByRole("link", { name, exact: true }).click();
     await expect(host).toHaveURL(roomUrl);
 
-    const queueFile = host.getByLabel("Файл очереди");
+    const queueFile = host.getByLabel(/Файл CSV/);
     await expect(queueFile).toBeEnabled();
     const upload = host.waitForResponse(
       (response) =>
@@ -110,21 +131,27 @@ test("T1 проводит Host и двух Participant через реальны
     await queueFile.setInputFiles(fixture("queue"));
     expect((await upload).status()).toBe(200);
     await host
-      .getByRole("combobox", { name: "ID (1)", exact: true })
+      .getByRole("combobox", { name: "1. ID", exact: true })
       .selectOption("TASK_ID");
     await host
-      .getByRole("combobox", { name: "Название (2)", exact: true })
+      .getByRole("combobox", { name: "2. Название", exact: true })
       .selectOption("TITLE");
     await host
-      .getByRole("combobox", { name: "Описание (3)", exact: true })
+      .getByRole("combobox", { name: "3. Описание", exact: true })
       .selectOption("DESCRIPTION");
     await host
-      .getByRole("combobox", { name: "Итог (4)", exact: true })
+      .getByRole("combobox", { name: "4. Итог", exact: true })
       .selectOption("FINAL_SP_TARGET");
     await host
-      .getByRole("combobox", { name: "Теги (5)", exact: true })
+      .getByRole("combobox", { name: "5. Теги", exact: true })
       .selectOption("TAGS");
-    await host.getByRole("button", { name: "Проверить разметку" }).click();
+    const attributeName =
+      "Дополнительное название поля для проверки переноса длинных данных";
+    await host
+      .getByRole("combobox", { name: "7. Контекст", exact: true })
+      .selectOption("ATTRIBUTE");
+    await host.getByLabel("Название поля для колонки 7").fill(attributeName);
+    await host.getByRole("button", { name: "Проверить CSV" }).click();
     await expect(
       host.getByRole("heading", { name: "Предпросмотр импорта" }),
     ).toBeVisible();
@@ -139,9 +166,7 @@ test("T1 проводит Host и двух Participant через реальны
     await expect(
       host.getByText("Ожидаем начала", { exact: true }),
     ).toBeVisible();
-    await expect(
-      host.getByRole("cell", { name: "PP-1", exact: true }),
-    ).toBeVisible();
+    await expect(host.getByText("PP-1", { exact: true })).toBeVisible();
 
     const historyFile = host.getByLabel("Исторический CSV", { exact: true });
     await expect(historyFile).toBeEnabled();
@@ -185,18 +210,28 @@ test("T1 проводит Host и двух Participant через реальны
       .inputValue();
     expect(code).toMatch(/^[A-Z]{6}$/);
     expect(new URL(url).origin).toBe(new URL(roomUrl).origin);
-    await first.goto("/join");
-    await first.getByLabel("Код приглашения").fill("abc-xyz");
+    await first.goto("/");
+    await first.getByLabel(/^Код сессии/).fill("abc-xyz");
     const invalid = first.waitForResponse((response) =>
       response.url().endsWith("/join/preview"),
     );
-    await first.getByRole("button", { name: "Проверить приглашение" }).click();
+    await first
+      .getByRole("button", { name: "Присоединиться", exact: true })
+      .click();
     expect((await invalid).status()).toBe(404);
+    await expect(first.getByLabel(/^Код приглашения/)).toBeEditable();
     await first
       .getByLabel("Код приглашения")
       .fill(code.toLowerCase().replace(/^(.{3})/, "$1-"));
+    await first.getByRole("button", { name: "Проверить приглашение" }).click();
     await join(first, "Участник по коду");
+    await expect(first).toHaveURL(/\/rooms\//);
     await expect(first.getByRole("heading", { name })).toBeVisible();
+    await first.goto(first.url() + "?view=summary");
+    await expect(
+      first.getByText("Ожидаем начала", { exact: true }),
+    ).toBeVisible();
+    await expect(first.getByRole("link", { name: "Сессии" })).toHaveCount(0);
 
     await second.goto(url);
     const joinLoss = await loseResponse(
@@ -214,6 +249,7 @@ test("T1 проводит Host и двух Participant через реальны
     await second
       .getByRole("button", { name: "Восстановить подключение" })
       .click();
+    await expect(second).toHaveURL(/\/rooms\//);
     await expect(second.getByRole("heading", { name })).toBeVisible();
     expect(joinLoss.attempts).toHaveLength(2);
     expect(joinLoss.attempts[1]).toEqual(joinLoss.attempts[0]);
@@ -231,13 +267,40 @@ test("T1 проводит Host и двух Participant через реальны
     await expect.poll(() => connections).toBeGreaterThan(initialConnections);
     await expect(second.getByTestId("signalr-state")).toHaveText("connected");
 
+    let failedReads = 0;
+    await second.route("**/state", async (route) => {
+      failedReads++;
+      await route.abort("connectionreset");
+    });
+
     await host.getByRole("button", { name: "Начать оценивание" }).click();
+    await expect(host).toHaveURL(/\/estimate$/);
     await host.getByRole("button", { name: "Открыть раунд" }).click();
+    await expect.poll(() => failedReads).toBeGreaterThanOrEqual(3);
+    await expect(
+      second.getByRole("heading", { name: "Текущая задача" }),
+    ).toHaveCount(0);
+    await expect(second.getByTestId("signalr-state")).toHaveText("connected");
+    await second.unroute("**/state");
+    await expect(
+      second.getByRole("heading", { name: "Текущая задача" }),
+    ).toBeVisible({ timeout: 25_000 });
     for (const page of [host, first, second]) {
       await expect(
         page.getByRole("heading", { name: "Исторические эталоны" }),
       ).toBeVisible();
       await expect(page.getByText(/H-1 · Выгрузка отчёта в CSV/)).toBeVisible();
+      await expect(
+        page.getByText(attributeName, { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(/^ПроверкаДлинногоНеразрывногоЗначения/),
+      ).toBeVisible();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
     }
     const zeroLoss = await loseResponse(first, "**/vote", "PUT");
     await vote(first, "0");
@@ -260,6 +323,7 @@ test("T1 проводит Host и двух Participant через реальны
       await expect(page.getByText("Участник по коду · 0 SP")).toBeVisible();
     }
     await host.getByRole("link", { name: "Частичные итоги" }).click();
+    await expect(host).toHaveURL(/\/summary$/);
     await expect(
       host.getByRole("heading", { name: "Частичные итоги" }),
     ).toBeVisible();
@@ -267,6 +331,9 @@ test("T1 проводит Host и двух Participant через реальны
     await expect(
       host.getByRole("heading", { name: "Раскрытые голоса" }),
     ).toBeVisible();
+    await host.getByRole("link", { name: "Частичные итоги" }).click();
+    await host.getByRole("link", { name: "Вернуться к оценке" }).click();
+    await expect(host).toHaveURL(/\/estimate$/);
     let releaseOld!: () => void;
     let captureOld!: (status: number) => void;
     const capturedOld = new Promise<number>((resolve) => {
@@ -284,6 +351,7 @@ test("T1 проводит Host и двух Participant через реальны
       await holdOld;
       await route.fulfill({ response }).catch(() => {});
     });
+    await signalr(first);
     await first.getByRole("button", { name: "Обновить комнату" }).click();
     expect(await capturedOld).toBe(200);
     const finalizeLoss = await loseResponse(host, "**/finalize", "POST");
@@ -295,6 +363,7 @@ test("T1 проводит Host и двух Participant через реальны
       .click();
     for (const page of [host, first, second]) {
       await expect(page.getByRole("heading", { name: /PP-2/ })).toBeVisible();
+
       await expect(page.getByText("Совпадений нет.")).toBeVisible();
       await expect(page.getByText(/H-1 · Выгрузка/)).toHaveCount(0);
       await expect(
@@ -315,6 +384,7 @@ test("T1 проводит Host и двух Participant через реальны
     await host
       .getByRole("button", { name: "Зафиксировать итоговый SP" })
       .click();
+    await host.getByRole("link", { name: "Перейти к итогам" }).click();
     await host.getByRole("button", { name: "Завершить сессию" }).click();
     for (const page of [host, first, second]) {
       await expect(
@@ -324,13 +394,10 @@ test("T1 проводит Host и двух Participant через реальны
     }
 
     const freshGuest = await secondContext.newPage();
-    await freshGuest.goto(url);
     const closed = freshGuest.waitForResponse((response) =>
       response.url().endsWith("/join/preview"),
     );
-    await freshGuest
-      .getByRole("button", { name: "Проверить приглашение" })
-      .click();
+    await freshGuest.goto(url);
     expect((await closed).status()).toBe(404);
 
     const download = host.waitForEvent("download");
@@ -339,19 +406,25 @@ test("T1 проводит Host и двух Participant через реальны
     expect(saved.suggestedFilename()).toMatch(/\.csv$/i);
     const contents = await readFile(await saved.path(), "utf8");
     expect(contents.split(/\r?\n/)).toEqual([
-      '"ID","Название","Описание","Итог","Теги","Старые SP"',
-      '"PP-1","Экспорт, формат CSV","Выгрузка отчёта, колонки и кавычки","8","экспорт;отчёт","13"',
-      '"PP-2","Квазикристалл «Рубин»","Квазикристалл рубин","0","","3"',
-      '"PP-3","","","8","","0"',
+      '"ID","Название","Описание","Итог","Теги","Старые SP","Контекст"',
+      '"PP-1","Экспорт, формат CSV","Выгрузка отчёта, колонки и кавычки","8","экспорт;отчёт","13","ПроверкаДлинногоНеразрывногоЗначенияДляПодготовкиИОценкиЗадачВРазныхРазмеровОкнаБраузера"',
+      '"PP-2","Квазикристалл «Рубин»","Квазикристалл рубин","0","","3",""',
+      '"PP-3","","","8","","0",""',
       "",
     ]);
 
-    await host.goto("/sessions");
+    await host.getByRole("link", { name: "Сессии", exact: true }).click();
     await host.getByLabel("Фильтр").selectOption("completed");
     await host.getByRole("link", { name, exact: true }).click();
     await expect(
       host.getByRole("heading", { name: "Итоги сессии" }),
     ).toBeVisible();
+    await expect(host).toHaveURL(/\/summary\?status=completed$/);
+    await host.goto(roomUrl + "/estimate?status=completed");
+    await expect(host).toHaveURL(/\/summary\?status=completed$/);
+    await host.getByRole("link", { name: "Сессии", exact: true }).click();
+    await expect(host.getByLabel("Фильтр")).toHaveValue("completed");
+    await host.getByRole("link", { name, exact: true }).click();
     const exportedAgain = host.waitForEvent("download");
     await host.getByRole("button", { name: "Скачать CSV" }).click();
     expect(await readFile(await (await exportedAgain).path(), "utf8")).toEqual(
@@ -398,13 +471,23 @@ test("T1 проводит Host и двух Participant через реальны
       host.getByRole("heading", { name: "Вход ведущего" }),
     ).toBeVisible();
     const returnTo = new URL(host.url()).searchParams.get("returnTo");
-    expect(returnTo).toBe(new URL(roomUrl).pathname);
-    await host.getByLabel("Email").fill(email);
+    expect(returnTo).toBe(
+      new URL(roomUrl).pathname + "/summary?status=completed",
+    );
+    await host.getByLabel("Электронная почта").fill(email);
     await host.getByLabel("Пароль").fill(password);
     await host.getByRole("button", { name: "Войти", exact: true }).click();
     await expect(
       host.getByRole("heading", { name: "Итоги сессии" }),
     ).toBeVisible();
+    expect(visited.every((path) => !path.startsWith("/t1"))).toBe(true);
+    for (const page of [host, first, second]) {
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
+    }
   } catch (error) {
     const view = await host
       .locator("main")
@@ -426,48 +509,73 @@ test("T1 проводит Host и двух Participant через реальны
   }
 });
 
-test("T1 заменяет и удаляет историю до старта, оценка доступна без выборки", async ({
+test("Лобби заменяет и удаляет историю до старта, оценка доступна без выборки", async ({
   page,
 }) => {
   const stamp = Date.now();
-  await createHostSession(
-    page,
-    `Проверка истории ${stamp}`,
-    `history-${stamp}@example.test`,
-    "test-host-password",
-  );
+  const name = `Проверка истории ${stamp}`;
+  const email = `history-${stamp}@example.test`;
+  const password = "test-host-password";
+  await createHostSession(page, name, email, password);
+  const lobby = page.url();
+  await page.getByRole("link", { name: "Посмотреть итоги" }).click();
+  await expect(page).toHaveURL(lobby + "/summary");
+  await page.getByRole("link", { name: "В лобби" }).click();
+  await expect(page).toHaveURL(lobby);
   const history = page.getByLabel("Исторический CSV", { exact: true });
   await expect(history).toBeEnabled();
   await history.setInputFiles(fixture("history"));
   await expect(
     page.getByText(/строк 4 · принято 3 · отклонено 1/),
   ).toBeVisible();
-  const replacement = page.getByLabel("Заменить исторический CSV", {
+  const secondHost = await page.context().newPage();
+  await secondHost.goto("/sessions/?status=completed");
+  await expect(
+    secondHost.getByRole("heading", { name: "Вход ведущего" }),
+  ).toBeVisible();
+  await login(secondHost, email, password);
+  await expect(secondHost).toHaveURL(/\/sessions\?status=completed$/);
+  await expect(secondHost.getByLabel("Фильтр")).toHaveValue("completed");
+  await secondHost.getByLabel("Фильтр").selectOption("active");
+  await secondHost.getByRole("link", { name, exact: true }).click();
+  const replacement = secondHost.getByLabel("Заменить исторический CSV", {
     exact: true,
   });
   await expect(replacement).toBeEnabled();
   await replacement.setInputFiles(fixture("history-unrelated"));
   await expect(
+    secondHost.getByText(/строк 2 · принято 2 · отклонено 0/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Обновить отчёт" }).click();
+  await expect(
     page.getByText(/строк 2 · принято 2 · отклонено 0/),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Удалить выборку" }).click();
+  await secondHost.getByRole("button", { name: "Удалить выборку" }).click();
+  await expect(
+    secondHost.getByText("Историческая выборка отсутствует."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Обновить отчёт" }).click();
   await expect(
     page.getByText("Историческая выборка отсутствует."),
   ).toBeVisible();
+  const legacyRoom = new URL(secondHost.url());
+  await secondHost.goto("/t1" + legacyRoom.pathname + legacyRoom.search);
+  await expect(secondHost).toHaveURL(legacyRoom.href);
+  await secondHost.close();
 
-  const queue = page.getByLabel("Файл очереди");
+  const queue = page.getByLabel(/Файл CSV/);
   await expect(queue).toBeEnabled();
   await queue.setInputFiles(fixture("queue-partial"));
   await page
-    .getByRole("combobox", { name: "id (1)", exact: true })
+    .getByRole("combobox", { name: "1. id", exact: true })
     .selectOption("TASK_ID");
   await page
-    .getByRole("combobox", { name: "title (2)", exact: true })
+    .getByRole("combobox", { name: "2. title", exact: true })
     .selectOption("TITLE");
   await page
-    .getByRole("combobox", { name: "final (3)", exact: true })
+    .getByRole("combobox", { name: "3. final", exact: true })
     .selectOption("FINAL_SP_TARGET");
-  await page.getByRole("button", { name: "Проверить разметку" }).click();
+  await page.getByRole("button", { name: "Проверить CSV" }).click();
   await expect(page.getByText("Пригодных строк 2. Отклонено 1.")).toBeVisible();
   await page.getByRole("button", { name: "Подтвердить импорт" }).click();
   await page.getByRole("button", { name: "Начать оценивание" }).click();

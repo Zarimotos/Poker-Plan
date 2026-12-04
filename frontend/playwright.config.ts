@@ -10,6 +10,7 @@ export default defineConfig({
   use: {
     baseURL: process.env.POKER_T1_FRONTEND ?? "http://localhost:5173",
     channel: process.env.POKER_T1_BROWSER ?? "msedge",
+    viewport: { width: 1440, height: 1000 },
     actionTimeout: 15_000,
   },
 });

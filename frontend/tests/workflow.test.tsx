@@ -3,6 +3,7 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { PropsWithChildren } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { hostProfile, sessionFixtures } from "../fixtures/host";
+import { interruptedCsvMapping } from "../fixtures/recovery";
 import {
   csvMapping,
   csvPreview,
@@ -409,9 +410,23 @@ it("восстанавливает проверенный предпросмот
   expect(mappingIds).toEqual([csvUpload.previewId]);
 });
 
-it.each([false, true])(
-  "восстанавливает отправленную разметку после reload (сервер принял: %s)",
-  async (accepted) => {
+it.each(["request lost", "response lost", "newer server mapping"] as const)(
+  "restores CSV mapping on reload with %s",
+  async (outcome) => {
+    const accepted = outcome !== "request lost";
+    const localMapping = interruptedCsvMapping.local.mapping;
+    const serverMapping: typeof localMapping =
+      outcome === "newer server mapping"
+        ? localMapping.map((entry) => ({
+            ...entry,
+            role:
+              entry.role === "TITLE"
+                ? "TASK_ID"
+                : entry.role === "TASK_ID"
+                  ? "TITLE"
+                  : entry.role,
+          }))
+        : localMapping;
     let release!: () => void;
     const pending = new Promise<Response>((resolve) => {
       release = () => resolve(Response.json(csvPreview));
@@ -425,7 +440,10 @@ it.each([false, true])(
           submitted = true;
           return pending;
         }
-        return serverDraft(submitted && accepted ? csvPreview : null);
+        return serverDraft(
+          submitted && accepted ? csvPreview : null,
+          serverMapping,
+        );
       }
       return Response.json(session);
     });
@@ -434,7 +452,7 @@ it.each([false, true])(
       wrapper: wrapper(),
     });
     await waitFor(() => expect(original.result.current.canEdit).toBe(true));
-    act(() => original.result.current.setMapping(csvMapping));
+    act(() => original.result.current.setMapping(localMapping));
     let validation!: Promise<unknown>;
     act(() => {
       validation = original.result.current.validate().catch(() => {});
@@ -445,7 +463,7 @@ it.each([false, true])(
       wrapper: wrapper(),
     });
     await waitFor(() =>
-      expect(reload.result.current.mapping).toEqual(csvMapping),
+      expect(reload.result.current.mapping).toEqual(serverMapping),
     );
     expect(reload.result.current.file?.previewId).toBe(
       accepted ? csvPreview.previewId : csvUpload.previewId,
