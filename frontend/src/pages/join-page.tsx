@@ -62,9 +62,11 @@ function JoinForm({ invitation }: { invitation?: string }) {
           <p className="page-subtitle">Открыта ссылка приглашения.</p>
         ) : (
           <form
-            onSubmit={codeForm.handleSubmit(({ code }) =>
-              run(() => lookup(code)),
-            )}
+            onSubmit={(event) =>
+              void codeForm.handleSubmit(({ code }) => run(() => lookup(code)))(
+                event,
+              )
+            }
           >
             <label className="form-field">
               Код приглашения
@@ -111,9 +113,11 @@ function JoinForm({ invitation }: { invitation?: string }) {
               </>
             ) : (
               <form
-                onSubmit={nameForm.handleSubmit(({ name }) =>
-                  run(() => enter(join.join(name))),
-                )}
+                onSubmit={(event) =>
+                  void nameForm.handleSubmit(({ name }) =>
+                    run(() => enter(join.join(name))),
+                  )(event)
+                }
               >
                 <label className="form-field">
                   Отображаемое имя

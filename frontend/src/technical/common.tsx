@@ -1,8 +1,5 @@
 import { useId, useState } from "react";
-import type { PropsWithChildren } from "react";
-import { Link } from "react-router";
 import { ApiError } from "../api/client/error";
-import { paths } from "../app/paths";
 
 export function run(action: () => Promise<unknown>) {
   void Promise.resolve()
@@ -22,20 +19,6 @@ export function Failure({ error }: { error: unknown }) {
         "Не удалось выполнить действие."
       )}
     </p>
-  );
-}
-
-export function TechnicalPage({ children }: PropsWithChildren) {
-  return <main className="t1">{children}</main>;
-}
-
-export function TechnicalNav() {
-  return (
-    <nav aria-label="Технический интерфейс">
-      <Link to={paths.t1}>T1</Link>
-      <Link to={paths.sessionList}>Сессии</Link>
-      <Link to={paths.join}>Вход участника</Link>
-    </nav>
   );
 }
 

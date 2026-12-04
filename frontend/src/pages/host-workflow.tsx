@@ -1,52 +1,28 @@
-import { Link, Navigate } from "react-router";
-import type { ApiError } from "../api/client/error";
-import { paths } from "../app/paths";
-import { useAppReturn } from "../app/useAppReturn";
-import type { Session } from "../api/sessions/sessions";
+import { Link } from "react-router";
 import type { SessionTask } from "../api/sessions/workflow";
-import { useTaskQueue } from "../hooks/sessions/useTaskQueue";
-import { useVoting } from "../hooks/sessions/useVoting";
-import { useSessionSummary } from "../hooks/sessions/useSessionSummary";
+import { paths } from "../app/paths";
+import type { RoomContract } from "../hooks/collaboration/useRoom";
+import type { useRoomCommands } from "../hooks/collaboration/useRoomCommands";
+import { useRoomQueue } from "../hooks/collaboration/useRoomResources";
+import { Failure, run } from "../technical/common";
+import { HistoryPanel, InvitationPanel } from "../technical/resources";
 import { CsvPanel } from "./csv-panel";
-
-function ReadStatus({
-  error,
-  isStale,
-  isLoading,
-  isRefreshing,
-  refresh,
-}: {
-  error: ApiError | null;
-  isStale: boolean;
-  isLoading: boolean;
-  isRefreshing: boolean;
-  refresh: () => Promise<unknown>;
-}) {
-  if (isLoading) return <p role="status">Загружаем данные…</p>;
-  if (!error) return null;
-  return (
-    <>
-      <p role="alert">
-        {isStale ? "Показаны последние доступные данные. " : ""}
-        {error.message}
-      </p>
-      <button
-        disabled={isRefreshing}
-        onClick={() => void refresh().catch(() => {})}
-      >
-        Обновить данные
-      </button>
-    </>
-  );
-}
 
 function Tasks({ tasks }: { tasks: SessionTask[] }) {
   return (
     <ol className="task-list">
       {tasks.map((task, index) => (
         <li key={task.id} className="task-list__item">
-          <div style={{ display: "flex", alignItems: "center", gap: "0.625rem" }}>
-            <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontFamily: "monospace" }}>
+          <div
+            style={{ display: "flex", alignItems: "center", gap: "0.625rem" }}
+          >
+            <span
+              style={{
+                fontSize: "0.75rem",
+                color: "var(--text-muted)",
+                fontFamily: "monospace",
+              }}
+            >
               {index + 1}.
             </span>
             <span
@@ -71,235 +47,65 @@ function Tasks({ tasks }: { tasks: SessionTask[] }) {
 }
 
 export function LobbyWorkflow({
-  sessionId,
-  status,
+  room,
+  commands,
+  search,
 }: {
-  sessionId: string;
-  status: Session["status"];
+  room: RoomContract;
+  commands: ReturnType<typeof useRoomCommands>;
+  search: string;
 }) {
-  const queue = useTaskQueue(sessionId);
-  const voting = useVoting(sessionId);
-
+  const snapshot = room.snapshot;
+  const queue = useRoomQueue(room);
+  if (!snapshot) return null;
+  const { sessionId, status } = snapshot;
   return (
-    <div className={status === "CREATED" ? "lobby-grid lobby-grid--with-csv" : ""}>
-      {status === "CREATED" && <CsvPanel sessionId={sessionId} />}
-
-      <section className="card">
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            marginBottom: "1rem",
-          }}
-        >
-          <h2 style={{ margin: 0, fontSize: "1.125rem" }}>Очередь задач</h2>
-          {queue.data && (
-            <span className="badge badge--success">
-              В очереди: {queue.data.totalTasks}
-            </span>
-          )}
-        </div>
-
-        <ReadStatus {...queue} />
-
-        {queue.data &&
-          (queue.data.totalTasks ? (
-            <Tasks tasks={queue.data.tasks} />
-          ) : (
-            <div className="empty-state">
-              <p style={{ margin: "0 0 0.25rem", fontWeight: 600, color: "var(--text-primary)" }}>
-                Очередь пуста.
-              </p>
-              <p style={{ margin: 0, fontSize: "0.8125rem" }}>
-                Загрузите CSV-файл слева, чтобы наполнить сессию задачами.
-              </p>
-            </div>
-          ))}
-
-        <div
-          style={{
-            marginTop: "1.25rem",
-            paddingTop: "1rem",
-            borderTop: "1px solid var(--border-color)",
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "0.75rem",
-          }}
-        >
+    <div className="lobby-grid lobby-grid--with-csv">
+      <div>
+        {status === "CREATED" ? (
+          <CsvPanel sessionId={sessionId} afterImport={room.refresh} />
+        ) : (
+          <section className="card">
+            <h2>Очередь задач</h2>
+            {queue.isLoading && <p role="status">Загружаем очередь…</p>}
+            {queue.error && (
+              <>
+                <Failure error={queue.error} />
+                <button
+                  className="btn btn--secondary"
+                  onClick={() => run(queue.refresh)}
+                >
+                  Обновить очередь
+                </button>
+              </>
+            )}
+            {queue.data && <Tasks tasks={queue.data.tasks} />}
+          </section>
+        )}
+        <nav className="room-actions" aria-label="Действия сессии">
           <Link
-            to={paths.summary(sessionId)}
-            state={{ appReturnTo: paths.session(sessionId) }}
-            className="btn btn--ghost"
+            to={paths.summary(sessionId) + search}
+            state={{ appReturnTo: paths.session(sessionId) + search }}
+            className="btn btn--secondary"
           >
             Посмотреть итоги
           </Link>
-
-          <Link to={paths.t1Room(sessionId)} className="btn btn--ghost">
-            Комната и приглашения (T1)
-          </Link>
-
           {status === "TASKS_IMPORTED" && (
             <button
               type="button"
               className="btn btn--primary"
-              disabled={!voting.canStart || voting.startState.isPending}
-              onClick={() => void voting.start().catch(() => {})}
+              disabled={!commands.actions.start}
+              onClick={() => run(commands.start)}
             >
-              Начать оценку
+              Начать оценивание
             </button>
           )}
-        </div>
-
-        {voting.startState.error && (
-          <p role="alert" className="alert alert--error">
-            {voting.startState.error.message}
-          </p>
-        )}
-      </section>
+        </nav>
+      </div>
+      <aside className="room-sidebar">
+        <InvitationPanel room={room} />
+        <HistoryPanel room={room} />
+      </aside>
     </div>
-  );
-}
-
-function EstimateForm({
-  choices,
-  disabled,
-  selection,
-  select,
-  submit,
-}: {
-  choices: number[];
-  disabled: boolean;
-  selection: number | null;
-  select: (storyPoints: number | null) => void;
-  submit: (storyPoints: number) => void;
-}) {
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (selection !== null && !disabled) submit(selection);
-      }}
-    >
-      <label>
-        Оценка SP
-        <select
-          value={selection ?? ""}
-          disabled={disabled}
-          onChange={(event) => {
-            const value = event.currentTarget.value;
-            select(value === "" ? null : Number(value));
-          }}
-        >
-          <option value="">Выберите карту</option>
-          {choices.map((choice) => (
-            <option key={choice} value={choice}>
-              {choice}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button disabled={selection === null || disabled}>Подтвердить SP</button>
-    </form>
-  );
-}
-
-export function EstimateWorkflow({ sessionId }: { sessionId: string }) {
-  const voting = useVoting(sessionId);
-  if (voting.hasFinished && !voting.isStale && !voting.error)
-    return <Navigate replace to={paths.summary(sessionId)} />;
-
-  const current = voting.current?.state === "ready" ? voting.current : null;
-  return (
-    <>
-      <ReadStatus {...voting} />
-      {current && (
-        <section>
-          <p>
-            Задача {current.progress.current} из {current.progress.total}
-          </p>
-          <h2>
-            {current.task.externalId} {current.task.title}
-          </h2>
-          {current.task.description && <p>{current.task.description}</p>}
-          {voting.retryStoryPoints !== undefined && (
-            <p>
-              Сервер мог сохранить оценку. Для повтора используйте{" "}
-              {voting.retryStoryPoints} SP.
-            </p>
-          )}
-          <EstimateForm
-            key={current.task.id}
-            selection={voting.selectedStoryPoints}
-            select={voting.selectStoryPoints}
-            choices={
-              voting.retryStoryPoints === undefined
-                ? current.storyPointScale
-                : [voting.retryStoryPoints]
-            }
-            disabled={!voting.canEstimate || voting.estimateState.isPending}
-            submit={(storyPoints) => {
-              void voting
-                .confirmEstimate({ taskId: current.task.id, storyPoints })
-                .catch(() => {});
-            }}
-          />
-        </section>
-      )}
-      {voting.estimateState.error && (
-        <p role="alert">{voting.estimateState.error.message}</p>
-      )}
-      <Link
-        to={paths.summary(sessionId)}
-        state={{ appReturnTo: paths.estimate(sessionId) }}
-      >
-        Посмотреть итоги
-      </Link>
-    </>
-  );
-}
-
-export function SummaryWorkflow({ sessionId }: { sessionId: string }) {
-  const summary = useSessionSummary(sessionId);
-  const data = summary.data;
-  const backToEstimate = useAppReturn(paths.estimate(sessionId));
-  const backToLobby = useAppReturn(paths.session(sessionId));
-  return (
-    <>
-      <ReadStatus {...summary} />
-      {data && (
-        <>
-          <p>
-            Оценено задач: {data.estimatedTasks} из {data.totalTasks}. Сумма SP:{" "}
-            {data.totalStoryPoints}.
-          </p>
-          <p>
-            Согласие: {data.agreement ?? "—"}. Среднее время голосования:{" "}
-            {data.averageVotingTime ?? "—"}.
-          </p>
-          <Tasks tasks={data.tasks} />
-          {data.status === "IN_PROGRESS" &&
-            data.estimatedTasks < data.totalTasks && (
-              <Link {...backToEstimate.linkProps}>Вернуться к оценке</Link>
-            )}
-          {summary.canComplete && (
-            <button
-              disabled={summary.completeState.isPending}
-              onClick={() => void summary.complete().catch(() => {})}
-            >
-              Завершить сессию
-            </button>
-          )}
-          {["CREATED", "TASKS_IMPORTED"].includes(data.status) && (
-            <Link {...backToLobby.linkProps}>В лобби</Link>
-          )}
-        </>
-      )}
-      {summary.completeState.error && (
-        <p role="alert">{summary.completeState.error.message}</p>
-      )}
-    </>
   );
 }

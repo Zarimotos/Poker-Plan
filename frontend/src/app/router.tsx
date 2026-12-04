@@ -4,19 +4,22 @@ import {
   Outlet,
   useLocation,
   useNavigation,
+  useParams,
   useSearchParams,
 } from "react-router";
 import type { RouteObject } from "react-router";
-import { CreateSessionPage, HostSessionPage } from "../pages/session-pages";
+import { CreateSessionPage } from "../pages/session-pages";
 import { HomePage, LoginPage, RegisterPage } from "../pages/entry-pages";
-import { authPath, paths } from "./paths";
+import {
+  authPath,
+  paths,
+  readSessionFilter,
+  sessionFilterSearch,
+} from "./paths";
 import { RequireHost } from "./protected-route";
 import { useAuth } from "../hooks/auth/useAuth";
-import { TechnicalHome } from "../technical/entry";
 import { JoinPage } from "../pages/join-page";
-import { TechnicalRoom } from "../technical/room";
-import { TechnicalSessions } from "../technical/sessions";
-import "../technical/technical.css";
+import { SessionsPage } from "../pages/sessions-page";
 
 function RootLayout() {
   const navigation = useNavigation();
@@ -54,9 +57,17 @@ function RootLayout() {
           >
             {isGuest ? null : auth.status === "authenticated" && auth.user ? (
               <>
-                <Link to={paths.sessionList} className="btn btn--ghost">
-                  Сессии
-                </Link>
+                {!/^\/sessions\/?$/i.test(location.pathname) && (
+                  <Link
+                    to={
+                      paths.sessionList +
+                      sessionFilterSearch(readSessionFilter(location.search))
+                    }
+                    className="btn btn--ghost"
+                  >
+                    Сессии
+                  </Link>
+                )}
                 <span
                   style={{
                     fontSize: "0.875rem",
@@ -124,6 +135,24 @@ function LegacyAuth({ register = false }: { register?: boolean }) {
   );
 }
 
+function LegacyRoom() {
+  const { sessionId } = useParams();
+  const [params] = useSearchParams();
+  if (!sessionId) return <Navigate replace to={paths.sessionList} />;
+  const destination =
+    params.get("view") === "summary"
+      ? paths.summary(sessionId)
+      : paths.session(sessionId);
+  return (
+    <Navigate
+      replace
+      to={
+        destination + sessionFilterSearch(readSessionFilter(params.toString()))
+      }
+    />
+  );
+}
+
 function RouteProblem({ missing = false }: { missing?: boolean }) {
   return (
     <main className="page-container page-container--narrow">
@@ -145,6 +174,11 @@ function RouteProblem({ missing = false }: { missing?: boolean }) {
 export const routes: RouteObject[] = [
   {
     element: <RootLayout />,
+    hydrateFallbackElement: (
+      <p role="status" className="page-container">
+        Загрузка…
+      </p>
+    ),
     errorElement: <RouteProblem />,
     children: [
       { index: true, element: <HomePage /> },
@@ -155,25 +189,16 @@ export const routes: RouteObject[] = [
         element: <RequireHost />,
         children: [
           { path: paths.newSession, element: <CreateSessionPage /> },
+          { path: paths.sessionList, element: <SessionsPage /> },
           {
-            path: "/sessions/:sessionId",
-            children: [
-              { index: true, element: <HostSessionPage /> },
-              {
-                path: "estimate",
-                element: <TechnicalRoom />,
-              },
-              { path: "summary", element: <TechnicalRoom initialSummary /> },
-            ],
+            path: "/sessions/:sessionId/:phase?",
+            lazy: async () => ({
+              Component: (await import("../pages/room-page")).HostSessionPage,
+            }),
           },
         ],
       },
-      {
-        path: paths.sessionList,
-        element: <RequireHost />,
-        children: [{ index: true, element: <TechnicalSessions /> }],
-      },
-      { path: paths.t1, element: <TechnicalHome /> },
+      { path: paths.t1, element: <Navigate replace to={paths.home} /> },
       { path: paths.t1Login, element: <LegacyAuth /> },
       {
         path: paths.t1Register,
@@ -181,12 +206,13 @@ export const routes: RouteObject[] = [
       },
       {
         path: "/rooms/:sessionId",
-        element: <TechnicalRoom role="PARTICIPANT" />,
+        lazy: async () => ({
+          Component: (await import("../pages/room-page")).ParticipantRoomPage,
+        }),
       },
       {
         path: "/t1/sessions/:sessionId",
-        element: <RequireHost />,
-        children: [{ index: true, element: <TechnicalRoom /> }],
+        element: <LegacyRoom />,
       },
       { path: "*", element: <RouteProblem missing /> },
     ],

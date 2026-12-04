@@ -1,5 +1,5 @@
 import { sessionIdSchema } from "../api/sessions/sessions";
-import type { Session } from "../api/sessions/sessions";
+import type { Session, SessionFilter } from "../api/sessions/sessions";
 
 const appOrigin = "https://planning-poker.invalid";
 
@@ -12,7 +12,6 @@ export const paths = {
   t1Login: "/t1/login",
   t1Register: "/t1/register",
   sessionList: "/sessions",
-  t1Room: (id: string) => `/t1/sessions/${encodeURIComponent(id)}`,
   participant: (id: string) => `/rooms/${encodeURIComponent(id)}`,
   newSession: "/sessions/new",
   session: (sessionId: string) => `/sessions/${encodeURIComponent(sessionId)}`,
@@ -51,6 +50,15 @@ export function hostSessionPath(session: Pick<Session, "id" | "status">) {
   if (session.status === "COMPLETED") return paths.summary(session.id);
   if (session.status === "IN_PROGRESS") return paths.estimate(session.id);
   return paths.session(session.id);
+}
+
+export function readSessionFilter(search: string): SessionFilter {
+  const status = new URLSearchParams(search).get("status");
+  return status === "active" || status === "completed" ? status : "all";
+}
+
+export function sessionFilterSearch(filter: SessionFilter) {
+  return filter === "all" ? "" : `?status=${filter}`;
 }
 
 export function authPath(

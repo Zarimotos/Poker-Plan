@@ -32,6 +32,10 @@ import {
 } from "../src/hooks/sessions/useLastSession";
 import { useSession } from "../src/hooks/sessions/useSession";
 
+vi.mock("../src/realtime/session-connection", () => ({
+  connectSession: vi.fn(() => () => {}),
+}));
+
 const savedSession = sessionFixtures.CREATED;
 const sessionPath = paths.session(savedSession.id);
 
@@ -82,11 +86,12 @@ it("возвращает ведущего к исходной сессии по�
     }
     if (path.endsWith("/auth/me")) return Response.json(hostProfile);
     if (
-      path.endsWith(sessionPath) &&
+      path.endsWith(sessionPath + "/state") &&
       new Headers(options?.headers).get("Authorization") === "Bearer test-token"
     ) {
-      return Response.json(savedSession);
+      return Response.json(preparingRoom);
     }
+    if (path.endsWith(sessionPath)) return Response.json(savedSession);
     return new Response(null, { status: 404 });
   });
   vi.stubGlobal("fetch", fetch);
@@ -192,6 +197,7 @@ it("после регистрации сохраняет returnTo и возвр�
         });
       if (path.endsWith("/auth/me") || path.endsWith("/auth/register"))
         return Response.json(hostProfile);
+      if (path.endsWith("/state")) return Response.json(preparingRoom);
       if (path.endsWith("/tasks")) return Response.json(emptyQueue);
       return Response.json(savedSession);
     }),
@@ -370,6 +376,7 @@ it("возвращает из создания другой сессии в ис
     vi.fn<typeof globalThis.fetch>(async (input) => {
       const path = new URL(String(input)).pathname;
       if (path.endsWith("/auth/me")) return Response.json(hostProfile);
+      if (path.endsWith("/state")) return Response.json(preparingRoom);
       if (path.endsWith("/tasks")) return Response.json(emptyQueue);
       return Response.json(savedSession);
     }),

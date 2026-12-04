@@ -1,3 +1,5 @@
+import { useBeforeUnload } from "react-router";
+import { run } from "../technical/common";
 import { columnRoles, useCsvImport } from "../hooks/import/useCsvImport";
 import type { ColumnRole } from "../hooks/import/useCsvImport";
 
@@ -13,9 +15,18 @@ const labels: Record<ColumnRole, string> = {
   ATTRIBUTE: "Дополнительное поле",
 };
 
-export function CsvPanel({ sessionId }: { sessionId: string }) {
+export function CsvPanel({
+  sessionId,
+  afterImport,
+}: {
+  sessionId: string;
+  afterImport: () => Promise<unknown>;
+}) {
   const csv = useCsvImport(sessionId);
   const preview = csv.preview;
+  useBeforeUnload((event) => {
+    if (csv.shouldWarnBeforeUnload) event.preventDefault();
+  });
   return (
     <section className="card">
       <div style={{ marginBottom: "0.75rem" }}>
@@ -37,7 +48,9 @@ export function CsvPanel({ sessionId }: { sessionId: string }) {
             if (file) void csv.upload(file).catch(() => {});
           }}
         />
-        <span className="form-hint">Используйте разделитель, настроенный на сервере.</span>
+        <span className="form-hint">
+          Используйте разделитель, настроенный на сервере.
+        </span>
       </label>
 
       {csv.isRestoring && (
@@ -47,13 +60,25 @@ export function CsvPanel({ sessionId }: { sessionId: string }) {
         <button
           type="button"
           disabled={csv.isRestoring || !!csv.pending}
-          onClick={() => void csv.refreshDraft().catch(() => {})}
+          onClick={() =>
+            run(async () => {
+              await csv.refreshDraft();
+              await afterImport();
+            })
+          }
         >
           Перечитать черновик
         </button>
       )}
       {csv.pending && (
-        <p role="status" style={{ marginTop: "0.75rem", color: "var(--primary)", fontWeight: 500 }}>
+        <p
+          role="status"
+          style={{
+            marginTop: "0.75rem",
+            color: "var(--primary)",
+            fontWeight: 500,
+          }}
+        >
           Обрабатываем CSV…
         </p>
       )}
@@ -62,14 +87,23 @@ export function CsvPanel({ sessionId }: { sessionId: string }) {
           {csv.error.message}
         </p>
       )}
-            {csv.file && (
+      {csv.file && (
         <div style={{ marginTop: "1.25rem" }}>
-          <p className="page-subtitle" style={{ marginBottom: "0.875rem", fontSize: "0.875rem" }}>
+          <p
+            className="page-subtitle"
+            style={{ marginBottom: "0.875rem", fontSize: "0.875rem" }}
+          >
             Назначьте колонки для ID, заголовка и итоговых SP. Если колонки SP
             нет, добавьте её в исходный CSV.
           </p>
           <fieldset className="form-fieldset" disabled={!csv.canEdit}>
-            <legend style={{ fontWeight: 600, fontSize: "0.9rem", marginBottom: "0.5rem" }}>
+            <legend
+              style={{
+                fontWeight: 600,
+                fontSize: "0.9rem",
+                marginBottom: "0.5rem",
+              }}
+            >
               Назначение колонок
             </legend>
             {csv.file.columns.map((column) => {
@@ -149,32 +183,56 @@ export function CsvPanel({ sessionId }: { sessionId: string }) {
       )}
 
       {(preview || csv.confirmationUncertain) && (
-        <div style={{ marginTop: "1.25rem", paddingTop: "1rem", borderTop: "1px solid var(--border-color)" }}>
+        <div
+          style={{
+            marginTop: "1.25rem",
+            paddingTop: "1rem",
+            borderTop: "1px solid var(--border-color)",
+          }}
+        >
           {preview && (
-            <p style={{ fontWeight: 600, fontSize: "0.9rem", margin: "0 0 0.5rem" }}>
+            <p
+              style={{
+                fontWeight: 600,
+                fontSize: "0.9rem",
+                margin: "0 0 0.5rem",
+              }}
+            >
               Всего строк: {preview.totalRows}. Готовы к импорту:{" "}
               {preview.validTasks}. Ошибочных: {preview.invalidRows}.
             </p>
           )}
           {preview?.warning && (
-            <p className="alert alert--warning" style={{ marginBottom: "0.75rem" }}>
+            <p
+              className="alert alert--warning"
+              style={{ marginBottom: "0.75rem" }}
+            >
               {preview.warning}
             </p>
           )}
-          <ul hidden={!preview} style={{ listStyle: "none", padding: 0, margin: "0 0 1rem" }}>
+          <ul
+            hidden={!preview}
+            style={{ listStyle: "none", padding: 0, margin: "0 0 1rem" }}
+          >
             {preview?.tasks.map((task) => {
               const hasErrors = task.errors.length > 0;
               return (
                 <li
                   key={task.rowNumber}
-                  className={hasErrors ? "preview-item preview-item--error" : "preview-item"}
+                  className={
+                    hasErrors
+                      ? "preview-item preview-item--error"
+                      : "preview-item"
+                  }
                 >
                   <div>
                     Строка {task.rowNumber}: <strong>{task.externalId}</strong>{" "}
                     {task.title}
                   </div>
                   {hasErrors && (
-                    <ul style={{ marginTop: "0.35rem", paddingLeft: "1.25rem" }}>
+                    <ul
+                      style={{ marginTop: "0.35rem", paddingLeft: "1.25rem" }}
+                    >
                       {task.errors.map((error, index) => (
                         <li key={index}>
                           {error.columnIndex == null
@@ -190,7 +248,10 @@ export function CsvPanel({ sessionId }: { sessionId: string }) {
             })}
           </ul>
           {csv.confirmationUncertain && (
-            <p className="alert alert--warning" style={{ marginBottom: "0.75rem" }}>
+            <p
+              className="alert alert--warning"
+              style={{ marginBottom: "0.75rem" }}
+            >
               Импорт мог уже сохраниться. Повтор подтвердит тот же предпросмотр.
             </p>
           )}
@@ -198,7 +259,12 @@ export function CsvPanel({ sessionId }: { sessionId: string }) {
             type="button"
             className="btn btn--primary btn--full"
             disabled={!csv.canConfirm}
-            onClick={() => void csv.confirm().catch(() => {})}
+            onClick={() =>
+              run(async () => {
+                await csv.confirm();
+                await afterImport();
+              })
+            }
           >
             {csv.confirmationUncertain
               ? "Повторить подтверждение"
