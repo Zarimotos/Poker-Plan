@@ -2,7 +2,7 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import {
   ApiError,
-  isTemporaryFailure,
+  isOutcomeUncertain,
   isUnavailable,
 } from "../../api/client/error";
 import { csvApi, requiredColumnRoles } from "../../api/import/csv";
@@ -10,6 +10,7 @@ import type {
   ColumnMapping,
   CsvPreview,
   CsvUpload,
+  ServerCsvDraft,
 } from "../../api/import/csv";
 import { useSessionScope } from "../sessions/useSessionScope";
 import { readCsvCheckpoint, writeCsvCheckpoint } from "./csv-recovery";
@@ -22,6 +23,7 @@ export type {
   CsvImportResult,
   CsvPreview,
   CsvUpload,
+  ServerCsvDraft,
 } from "../../api/import/csv";
 
 type Operation = "upload" | "validate" | "confirm" | "cancel";
@@ -31,6 +33,7 @@ type Draft = {
   mapping: ColumnMapping[];
   preview: CsvPreview | null;
   recovery: Recovery;
+  dirty?: boolean;
 };
 type ImportState = {
   draft: Draft;
@@ -46,10 +49,6 @@ const empty: Draft = {
 };
 const badMapping = (message: string) =>
   new ApiError("client", "INVALID_MAPPING", message);
-const isOutcomeUncertain = (error: unknown) =>
-  isTemporaryFailure(error) ||
-  (error instanceof ApiError && error.kind === "invalid-response");
-
 function checkpointOf(draft: Draft): CsvCheckpoint | null {
   if (draft.recovery === "restart") return { kind: "restart" };
   if (!draft.file) return null;
@@ -67,6 +66,23 @@ function restoreDraft(checkpoint: CsvCheckpoint): Draft {
     file: checkpoint.file,
     mapping: checkpoint.mapping,
     recovery: checkpoint.kind === "mapping" ? null : checkpoint.kind,
+    dirty: checkpoint.kind === "mapping",
+  };
+}
+
+export function mergeCsvDraft(
+  server: ServerCsvDraft | null,
+  local?: Draft,
+): Draft {
+  if (!server) return empty;
+  if (local?.dirty && local.file?.previewId === server.previewId) {
+    return { ...local, file: server, recovery: null };
+  }
+  return {
+    ...empty,
+    file: server,
+    mapping: server.mapping ?? [],
+    preview: server.preview,
   };
 }
 
@@ -128,9 +144,52 @@ export function useCsvImport(sessionId: string | undefined) {
   const draft = local?.draft ?? empty;
   const pending = local?.pending ?? null;
   const readable = !!scope.session.data;
+  const draftRead = useQuery<boolean, ApiError>({
+    queryKey: [...scope.key, "csv-server-draft"],
+    enabled: scope.session.data?.status === "CREATED" && !!id,
+    queryFn: async ({ signal }) => {
+      if (!id)
+        throw new ApiError(
+          "client",
+          "INVALID_SESSION_ID",
+          "Укажите ID сессии.",
+        );
+      const assertAccess = scope.captureAccess();
+      const serverDraft = await scope.runAsHost((token) =>
+        csvApi.read(token, id, signal),
+      );
+      signal.throwIfAborted();
+      assertAccess();
+      const current = queryClient.getQueryData<ImportState>(key);
+      if (!current?.pending) {
+        update(mergeCsvDraft(serverDraft, current?.draft), current?.error);
+      }
+      return true;
+    },
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+    staleTime: 0,
+  });
+  const draftReadError = draftRead.error;
+  const serverDraftLoading = draftRead.isFetching;
+
+  useEffect(() => {
+    if (
+      draftReadError instanceof ApiError &&
+      (draftReadError.status === 403 ||
+        draftReadError.code === "SESSION_NOT_FOUND")
+    ) {
+      void queryClient.invalidateQueries({
+        queryKey: ["host", hostId, "sessions", id],
+        exact: true,
+      });
+    }
+  }, [draftReadError, queryClient, hostId, id]);
   const available = scope.session.data?.status === "CREATED";
   const confirmationUncertain = draft.recovery === "confirm";
-  const accessibleDraft = readable && (available || confirmationUncertain);
+  const accessibleDraft =
+    readable && available && !!draftRead.data && !draftReadError;
   const stage =
     !accessibleDraft || !draft.file
       ? "select"
@@ -139,7 +198,7 @@ export function useCsvImport(sessionId: string | undefined) {
         : "mapping";
   const discard =
     isUnavailable(scope.session.error) ||
-    (readable && !available && !confirmationUncertain && !scope.session.error);
+    (readable && !available && !scope.session.error);
 
   useEffect(() => {
     if (!discard || !hostId || !id || pending) return;
@@ -175,6 +234,18 @@ export function useCsvImport(sessionId: string | undefined) {
         "CSV_PENDING",
         "Дождитесь завершения операции импорта.",
       );
+    if (
+      !draftRead.data ||
+      serverDraftLoading ||
+      draftReadError ||
+      current?.draft.recovery === "restart" ||
+      current?.draft.recovery === "confirm"
+    )
+      throw new ApiError(
+        "client",
+        "CSV_DRAFT_READ_REQUIRED",
+        "Сначала проверьте состояние черновика.",
+      );
     const assertAccess = scope.captureAccess();
     const initial = current?.draft ?? empty;
     let dispatched = false;
@@ -199,7 +270,7 @@ export function useCsvImport(sessionId: string | undefined) {
       assertAccess();
       update(response.draft);
       if (operation === "confirm")
-        void scope.refreshRelated(["queue", "summary"]);
+        await scope.refreshRelated(["queue", "summary"]);
       return response.result;
     } catch (error) {
       const failure =
@@ -210,7 +281,7 @@ export function useCsvImport(sessionId: string | undefined) {
               "CSV_FAILED",
               "Не удалось выполнить операцию импорта.",
             );
-      if (failure.status === 403 || failure.status === 404) {
+      if (failure.status === 403 || failure.code === "SESSION_NOT_FOUND") {
         update(empty, failure);
         throw failure;
       }
@@ -224,12 +295,31 @@ export function useCsvImport(sessionId: string | undefined) {
       const stale = failure.status === 409 && failure.code === "STALE_PREVIEW";
       const alreadyImported = failure.code === "ALREADY_IMPORTED";
       const uncertain = dispatched && isOutcomeUncertain(failure);
-      const next =
-        stale || alreadyImported ? empty : uncertain ? uncertainDraft : initial;
+      let next = alreadyImported ? empty : uncertain ? uncertainDraft : initial;
       if (stale || alreadyImported || uncertain) {
-        void scope.refreshRelated(["queue", "summary"]);
+        await scope.refreshRelated(["queue", "summary"], false);
+        try {
+          assertAccess();
+          const session = await scope.session.refresh();
+          assertAccess();
+          if (session?.status !== "CREATED") {
+            next = empty;
+          } else if (id) {
+            const recovered = await scope.runAsHost((token) =>
+              csvApi.read(token, id),
+            );
+            assertAccess();
+            next = mergeCsvDraft(
+              recovered,
+              operation === "validate" && uncertain ? initial : undefined,
+            );
+          }
+        } catch {
+          next = uncertain ? uncertainDraft : { ...empty, recovery: "restart" };
+        }
       }
-      update(next, failure);
+      if (queryClient.getQueryData(key) === operationState)
+        update(next, failure);
       throw failure;
     }
   }
@@ -240,15 +330,6 @@ export function useCsvImport(sessionId: string | undefined) {
     return draft.file;
   }
 
-  const requireEditable = (draft: Draft) => {
-    if (draft.recovery === "confirm") {
-      throw new ApiError(
-        "client",
-        "CSV_CONFIRMATION_UNCERTAIN",
-        "Сначала повторите подтверждение того же предпросмотра.",
-      );
-    }
-  };
   const requireImportable = (status: string) => {
     if (status !== "CREATED")
       throw new ApiError(
@@ -264,8 +345,14 @@ export function useCsvImport(sessionId: string | undefined) {
     mapping: accessibleDraft ? draft.mapping : [],
     preview: accessibleDraft ? draft.preview : null,
     pending,
+    isRestoring: serverDraftLoading,
+    async refreshDraft() {
+      const session = await scope.session.refresh();
+      if (session?.status === "CREATED")
+        await draftRead.refetch({ throwOnError: true });
+    },
     error: readable
-      ? (local?.error ?? scope.session.error)
+      ? (local?.error ?? draftReadError ?? scope.session.error)
       : scope.session.error,
     recovery: accessibleDraft ? draft.recovery : null,
     confirmationUncertain: readable && confirmationUncertain,
@@ -273,26 +360,32 @@ export function useCsvImport(sessionId: string | undefined) {
     shouldWarnBeforeUnload:
       accessibleDraft &&
       (!!pending ||
+        !!draft.dirty ||
         !!draft.preview ||
         (!!draft.file && !local?.checkpointSaved)),
     canEdit:
       available &&
       !scope.session.error &&
       !scope.session.isRefreshing &&
+      !!draftRead.data &&
+      !serverDraftLoading &&
+      !draftReadError &&
+      draft.recovery !== "restart" &&
       !pending &&
       !confirmationUncertain,
     canConfirm:
       readable &&
       !scope.session.error &&
       !scope.session.isRefreshing &&
-      (available || confirmationUncertain) &&
+      !!draftRead.data &&
+      !serverDraftLoading &&
+      !draftReadError &&
+      available &&
+      !draft.recovery &&
       !pending &&
-      (confirmationUncertain
-        ? !!draft.file
-        : (draft.preview?.validTasks ?? 0) > 0),
+      (draft.preview?.validTasks ?? 0) > 0,
     upload(file: File) {
-      return run("upload", async (draft, start) => {
-        requireEditable(draft);
+      return run("upload", async (_draft, start) => {
         const result = await scope.command((token, id, session) => {
           requireImportable(session.status);
           start();
@@ -318,11 +411,11 @@ export function useCsvImport(sessionId: string | undefined) {
         mapping: mapping.map((column) => ({ ...column })),
         preview: null,
         recovery: null,
+        dirty: true,
       });
     },
     validate() {
       return run("validate", async (draft, start) => {
-        requireEditable(draft);
         const file = requireDraft(draft);
         const mapping = checkedMapping({ ...draft, file });
         const result = await scope.command((token, id, session) => {
@@ -337,18 +430,16 @@ export function useCsvImport(sessionId: string | undefined) {
             file: { ...file, previewId: result.previewId },
             preview: result,
             recovery: null,
+            dirty: false,
           },
         };
       });
     },
     confirm() {
       return run("confirm", async (draft, start) => {
-        const confirmationUncertain = draft.recovery === "confirm";
-        const previewId = confirmationUncertain
-          ? draft.file?.previewId
-          : draft.preview?.validTasks
-            ? draft.preview.previewId
-            : undefined;
+        const previewId = draft.preview?.validTasks
+          ? draft.preview.previewId
+          : undefined;
         if (!previewId)
           throw new ApiError(
             "client",
@@ -356,7 +447,7 @@ export function useCsvImport(sessionId: string | undefined) {
             "Нужен актуальный предпросмотр с корректными задачами.",
           );
         const result = await scope.command((token, id, session) => {
-          if (!confirmationUncertain) requireImportable(session.status);
+          requireImportable(session.status);
           start();
           return csvApi.confirm(token, id, previewId);
         });
@@ -365,7 +456,6 @@ export function useCsvImport(sessionId: string | undefined) {
     },
     cancel() {
       return run("cancel", async (draft, start) => {
-        requireEditable(draft);
         const file = requireDraft(draft);
         await scope.command((token, id, session) => {
           requireImportable(session.status);

@@ -137,6 +137,10 @@ export function LobbyWorkflow({
             Посмотреть итоги
           </Link>
 
+          <Link to={paths.t1Room(sessionId)} className="btn btn--ghost">
+            Комната и приглашения (T1)
+          </Link>
+
           {status === "TASKS_IMPORTED" && (
             <button
               type="button"

@@ -52,6 +52,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function missingDraft() {
+  return Response.json(
+    { code: "CSV_DRAFT_NOT_FOUND", message: "Черновик отсутствует" },
+    { status: 404 },
+  );
+}
+
+function serverDraft(preview: typeof csvPreview | null, mapping = csvMapping) {
+  return Response.json({
+    ...csvUpload,
+    fileName: "tasks.csv",
+    delimiter: ",",
+    previewId: preview?.previewId ?? csvUpload.previewId,
+    mapping: preview ? mapping : null,
+    preview,
+  });
+}
+
 function stalePreview() {
   return Response.json(
     {
@@ -73,6 +91,7 @@ it("заменяет previewId при каждой разметке и подт�
     if (path.endsWith("/tasks"))
       return Response.json(imported ? partialQueue : emptyQueue);
     if (path.endsWith("/csv/preview")) {
+      if (options?.method === "GET") return missingDraft();
       if (options?.method !== "PUT") return Response.json(csvUpload);
       if (JSON.parse(String(options.body)).previewId !== currentId)
         return stalePreview();
@@ -139,24 +158,17 @@ it("заменяет previewId при каждой разметке и подт�
       status: 504,
     });
   });
-  await waitFor(() => expect(result.current.csv.canConfirm).toBe(true));
-  await waitFor(() => expect(result.current.queue.data?.totalTasks).toBe(2));
-  expect(result.current.csv.confirmationUncertain).toBe(true);
+  await waitFor(() => expect(result.current.csv.canConfirm).toBe(false));
+  expect(result.current.csv.confirmationUncertain).toBe(false);
   expect(result.current.csv.canEdit).toBe(false);
-  await act(async () => {
-    await expect(result.current.csv.confirm()).resolves.toMatchObject({
-      importedCount: 2,
-      alreadyImported: true,
-    });
-  });
   await waitFor(() => expect(result.current.queue.data?.totalTasks).toBe(2));
   await waitFor(() => expect(result.current.csv.preview).toBeNull());
   const bodies = fetch.mock.calls
     .filter(([url]) => String(url).endsWith("/csv/import"))
     .map(([, options]) => options?.body);
-  expect(bodies).toEqual(
-    Array(2).fill(JSON.stringify({ previewId: csvRemappedPreview.previewId })),
-  );
+  expect(bodies).toEqual([
+    JSON.stringify({ previewId: csvRemappedPreview.previewId }),
+  ]);
   const mappingIds = fetch.mock.calls
     .filter(([, options]) => options?.method === "PUT")
     .map(([, options]) => JSON.parse(String(options?.body)).previewId);
@@ -187,8 +199,10 @@ it("отменяет разметку по последнему ID, даже е�
   const fetch = vi.fn<typeof globalThis.fetch>(async (input, options) => {
     const path = new URL(String(input)).pathname;
     if (path.endsWith("/auth/me")) return Response.json(hostProfile);
-    if (path.endsWith("/csv/preview"))
+    if (path.endsWith("/csv/preview")) {
+      if (options?.method === "GET") return missingDraft();
       return Response.json(options?.method === "PUT" ? csvPreview : csvUpload);
+    }
     if (options?.method === "DELETE") {
       return path.endsWith("/" + csvPreview.previewId)
         ? new Response(null, { status: 204 })
@@ -216,13 +230,18 @@ it("отменяет разметку по последнему ID, даже е�
 });
 
 it.each(["validate", "confirm", "cancel"] as const)(
-  "сбрасывает устаревший черновик после 409 на %s",
+  "сверяет серверный черновик после 409 на %s",
   async (operation) => {
     let changedElsewhere = false;
     let conflicts = 0;
     const fetch = vi.fn<typeof globalThis.fetch>(async (input, options) => {
       const path = new URL(String(input)).pathname;
       if (path.endsWith("/auth/me")) return Response.json(hostProfile);
+      if (options?.method === "GET" && path.endsWith("/csv/preview")) {
+        return changedElsewhere
+          ? serverDraft(csvRemappedPreview)
+          : missingDraft();
+      }
       if (options?.method === "POST" && path.endsWith("/csv/preview")) {
         return Response.json(
           changedElsewhere
@@ -252,11 +271,9 @@ it.each(["validate", "confirm", "cancel"] as const)(
     });
     await waitFor(() =>
       expect(result.current.csv).toMatchObject({
-        stage: "select",
-        file: null,
-        mapping: [],
-        preview: null,
-        canConfirm: false,
+        stage: operation === "confirm" ? "select" : "preview",
+        preview: operation === "confirm" ? null : csvRemappedPreview,
+        canConfirm: operation !== "confirm",
         confirmationUncertain: false,
         error: { status: 409, code: "STALE_PREVIEW" },
       }),
@@ -269,15 +286,9 @@ it.each(["validate", "confirm", "cancel"] as const)(
       expect(result.current.csv.canEdit).toBe(false);
     } else {
       await waitFor(() => expect(result.current.csv.canEdit).toBe(true));
-      await act(async () => {
-        await result.current.csv.upload(file);
-      });
-      await waitFor(() =>
-        expect(result.current.csv.file?.previewId).toBe(
-          csvRemappedPreview.previewId,
-        ),
+      expect(result.current.csv.file?.previewId).toBe(
+        csvRemappedPreview.previewId,
       );
-      expect(result.current.csv.preview).toBeNull();
     }
   },
 );
@@ -285,13 +296,22 @@ it.each(["validate", "confirm", "cancel"] as const)(
 it("завершает загрузку в фоне и сохраняет ответ только для исходной сессии", async () => {
   const nextId = "918910d3-affa-43b5-b1cc-5a2ef5f5630d";
   let late: ((response: Response) => void) | undefined;
-  const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+  let uploaded = false;
+  const fetch = vi.fn<typeof globalThis.fetch>(async (input, options) => {
     const path = new URL(String(input)).pathname;
     if (path.endsWith("/auth/me")) return Response.json(hostProfile);
-    if (path.endsWith("/csv/preview"))
+    if (path.endsWith("/csv/preview")) {
+      if (options?.method === "GET")
+        return uploaded && path.includes(session.id)
+          ? serverDraft(null)
+          : missingDraft();
       return new Promise<Response>((resolve) => {
-        late = resolve;
+        late = (result) => {
+          uploaded = true;
+          resolve(result);
+        };
       });
+    }
     return Response.json({
       ...session,
       id: path.endsWith(nextId) ? nextId : session.id,
@@ -317,11 +337,11 @@ it("завершает загрузку в фоне и сохраняет отв
   expect(result.current.file).toBeNull();
   expect(result.current.stage).toBe("select");
   rerender({ id: session.id });
-  await waitFor(() => expect(result.current.file).toEqual(csvUpload));
+  await waitFor(() => expect(result.current.file).toMatchObject(csvUpload));
 });
 
-it("хранит строки предпросмотра при размонтировании, а после reload требует новую проверку разметки", async () => {
-  const previews = [csvPreview, csvRemappedPreview];
+it("восстанавливает проверенный предпросмотр с сервера при размонтировании и reload", async () => {
+  let validated = false;
   const mappingIds: string[] = [];
   vi.stubGlobal(
     "fetch",
@@ -331,8 +351,11 @@ it("хранит строки предпросмотра при размонти
       if (path.endsWith("/csv/preview")) {
         if (options?.method === "PUT") {
           mappingIds.push(JSON.parse(String(options.body)).previewId);
-          return Response.json(previews.shift());
+          validated = true;
+          return Response.json(csvPreview);
         }
+        if (options?.method === "GET")
+          return validated ? serverDraft(csvPreview) : missingDraft();
         return Response.json(csvUpload);
       }
       return Response.json(session);
@@ -375,38 +398,36 @@ it("хранит строки предпросмотра при размонти
   const reload = renderHook(() => useCsvImport(session.id), {
     wrapper: wrapper(),
   });
-  await waitFor(() => expect(reload.result.current.canEdit).toBe(true));
+  await waitFor(() => expect(reload.result.current.canConfirm).toBe(true));
   expect(reload.result.current).toMatchObject({
     mapping: csvMapping,
-    preview: null,
-    stage: "mapping",
-    recovery: "revalidate",
-    canConfirm: false,
+    preview: csvPreview,
+    stage: "preview",
+    recovery: null,
+    canConfirm: true,
   });
   expect(mappingIds).toEqual([csvUpload.previewId]);
-  await act(async () => {
-    await reload.result.current.validate();
-  });
-  await waitFor(() =>
-    expect(reload.result.current.preview?.previewId).toBe(
-      csvRemappedPreview.previewId,
-    ),
-  );
-  expect(mappingIds).toEqual([csvUpload.previewId, csvPreview.previewId]);
 });
 
 it("после reload повторяет неопределённое подтверждение с прежним ID только для исходного аккаунта", async () => {
   let host = hostProfile;
+  let validated = false;
   const requests: string[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof globalThis.fetch>(async (input, options) => {
       const path = new URL(String(input)).pathname;
       if (path.endsWith("/auth/me")) return Response.json(host);
-      if (path.endsWith("/csv/preview"))
+      if (path.endsWith("/csv/preview")) {
+        if (options?.method === "GET")
+          return validated && host.id === hostProfile.id
+            ? serverDraft(csvPreview)
+            : missingDraft();
+        if (options?.method === "PUT") validated = true;
         return Response.json(
           options?.method === "PUT" ? csvPreview : csvUpload,
         );
+      }
       if (path.endsWith("/csv/import")) {
         requests.push(JSON.parse(String(options?.body)).previewId);
         return requests.length === 1
@@ -439,9 +460,9 @@ it("после reload повторяет неопределённое подтв
   });
   await waitFor(() => expect(sameHost.result.current.canConfirm).toBe(true));
   expect(sameHost.result.current).toMatchObject({
-    recovery: "confirm",
-    preview: null,
-    canEdit: false,
+    recovery: null,
+    preview: csvPreview,
+    canEdit: true,
   });
   await act(async () => {
     await expect(sameHost.result.current.confirm()).resolves.toMatchObject({
@@ -457,19 +478,24 @@ it("после reload повторяет неопределённое подтв
   ).toBeNull();
 });
 
-it("после неопределённой разметки требует повторной загрузки и не подтверждает прежнюю версию", async () => {
+it("после неопределённой разметки восстанавливает серверный черновик без подтверждения", async () => {
+  let uploaded = false;
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof globalThis.fetch>(async (input, options) => {
       const path = new URL(String(input)).pathname;
       if (path.endsWith("/auth/me")) return Response.json(hostProfile);
-      if (path.endsWith("/csv/preview"))
-        return options?.method === "PUT"
-          ? Response.json(
-              { code: "CSV_TIMEOUT", message: "Таймаут" },
-              { status: 504 },
-            )
-          : Response.json(csvUpload);
+      if (path.endsWith("/csv/preview")) {
+        if (options?.method === "GET")
+          return uploaded ? serverDraft(null) : missingDraft();
+        if (options?.method === "PUT")
+          return Response.json(
+            { code: "CSV_TIMEOUT", message: "Таймаут" },
+            { status: 504 },
+          );
+        uploaded = true;
+        return Response.json(csvUpload);
+      }
       return Response.json(session);
     }),
   );
@@ -492,8 +518,8 @@ it("после неопределённой разметки требует по
   });
   await waitFor(() => expect(reload.result.current.canEdit).toBe(true));
   expect(reload.result.current).toMatchObject({
-    stage: "select",
-    recovery: "restart",
+    stage: "mapping",
+    recovery: null,
     preview: null,
     canConfirm: false,
   });

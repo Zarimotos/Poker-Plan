@@ -1,15 +1,18 @@
 import { Link, Outlet, useLocation, useNavigation } from "react-router";
 import type { RouteObject } from "react-router";
 import { CreateSessionPage, HostSessionPage } from "../pages/session-pages";
-import {
-  HomePage,
-  JoinPage,
-  LoginPage,
-  RegisterPage,
-} from "../pages/entry-pages";
+import { HomePage, LoginPage, RegisterPage } from "../pages/entry-pages";
 import { paths } from "./paths";
 import { RequireHost } from "./protected-route";
 import { useAuth } from "../hooks/auth/useAuth";
+import {
+  TechnicalAuth,
+  TechnicalHome,
+  TechnicalJoin,
+} from "../technical/entry";
+import { TechnicalRoom } from "../technical/room";
+import { TechnicalSessions } from "../technical/sessions";
+import "../technical/technical.css";
 
 function RootLayout() {
   const navigation = useNavigation();
@@ -22,7 +25,12 @@ function RootLayout() {
       <header className="app-header">
         <div className="app-header__inner">
           <Link to={paths.home} className="app-brand">
-            <img src="/logo.svg" alt="Planning Poker AI" width={28} height={28} />
+            <img
+              src="/logo.svg"
+              alt="Planning Poker AI"
+              width={28}
+              height={28}
+            />
             <span>
               Planning Poker <span className="app-brand__ai">AI</span>
             </span>
@@ -36,10 +44,20 @@ function RootLayout() {
             </nav>
           )}
 
-          <div style={{ display: "flex", alignItems: "center", gap: "0.625rem" }}>
+          <div
+            style={{ display: "flex", alignItems: "center", gap: "0.625rem" }}
+          >
             {auth.status === "authenticated" && auth.user ? (
               <>
-                <span style={{ fontSize: "0.875rem", color: "var(--text-secondary)" }}>
+                <Link to={paths.sessionList} className="btn btn--ghost">
+                  Сессии
+                </Link>
+                <span
+                  style={{
+                    fontSize: "0.875rem",
+                    color: "var(--text-secondary)",
+                  }}
+                >
                   {auth.user.displayName}
                 </span>
                 <button
@@ -54,7 +72,11 @@ function RootLayout() {
             ) : (
               <>
                 {location.pathname !== paths.join && (
-                  <Link to={paths.join} className="btn btn--ghost" style={{ fontSize: "0.875rem" }}>
+                  <Link
+                    to={paths.join}
+                    className="btn btn--ghost"
+                    style={{ fontSize: "0.875rem" }}
+                  >
                     Войти по коду
                   </Link>
                 )}
@@ -110,7 +132,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <HomePage /> },
       { path: paths.login, element: <LoginPage /> },
       { path: paths.register, element: <RegisterPage /> },
-      { path: "/join/:inviteCode?", element: <JoinPage /> },
+      { path: "/join/:inviteCode?", element: <TechnicalJoin /> },
       {
         element: <RequireHost />,
         children: [
@@ -121,12 +143,32 @@ export const routes: RouteObject[] = [
               { index: true, element: <HostSessionPage /> },
               {
                 path: "estimate",
-                element: <HostSessionPage view="estimate" />,
+                element: <TechnicalRoom />,
               },
-              { path: "summary", element: <HostSessionPage view="summary" /> },
+              { path: "summary", element: <TechnicalRoom initialSummary /> },
             ],
           },
         ],
+      },
+      {
+        path: paths.sessionList,
+        element: <RequireHost />,
+        children: [{ index: true, element: <TechnicalSessions /> }],
+      },
+      { path: paths.t1, element: <TechnicalHome /> },
+      { path: paths.t1Login, element: <TechnicalAuth key="login" /> },
+      {
+        path: paths.t1Register,
+        element: <TechnicalAuth key="register" register />,
+      },
+      {
+        path: "/rooms/:sessionId",
+        element: <TechnicalRoom role="PARTICIPANT" />,
+      },
+      {
+        path: "/t1/sessions/:sessionId",
+        element: <RequireHost />,
+        children: [{ index: true, element: <TechnicalRoom /> }],
       },
       { path: "*", element: <RouteProblem missing /> },
     ],

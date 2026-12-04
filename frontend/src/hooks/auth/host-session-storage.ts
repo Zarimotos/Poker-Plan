@@ -3,6 +3,8 @@ import { z } from "zod";
 const key = "planning-poker.host-auth.v1";
 const storedCredentialsSchema = z.object({
   accessToken: z.string().regex(/^\S+$/),
+  refreshToken: z.string().min(1).optional(),
+  uncertainRefreshes: z.literal(1).optional(),
   expiresAt: z.number().int().positive(),
 });
 
@@ -14,7 +16,10 @@ export function readHostCredentials(): HostCredentials | null {
     if (!value) return null;
 
     const result = storedCredentialsSchema.safeParse(JSON.parse(value));
-    if (result.success && result.data.expiresAt > Date.now())
+    if (
+      result.success &&
+      (result.data.refreshToken || result.data.expiresAt > Date.now())
+    )
       return result.data;
   } catch {
     // A corrupt entry or unavailable storage leaves the host signed out on reload.

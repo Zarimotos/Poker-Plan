@@ -8,6 +8,12 @@ export const paths = {
   login: "/login",
   register: "/register",
   join: "/join",
+  t1: "/t1",
+  t1Login: "/t1/login",
+  t1Register: "/t1/register",
+  sessionList: "/sessions",
+  t1Room: (id: string) => `/t1/sessions/${encodeURIComponent(id)}`,
+  participant: (id: string) => `/rooms/${encodeURIComponent(id)}`,
   newSession: "/sessions/new",
   session: (sessionId: string) => `/sessions/${encodeURIComponent(sessionId)}`,
   estimate: (sessionId: string) =>
@@ -21,14 +27,17 @@ export function safeHostReturnTo(value: string | null): string {
     return paths.newSession;
   try {
     const url = new URL(value, appOrigin);
-    const match = /^\/sessions\/([^/]+)(?:\/(estimate|summary))?\/?$/i.exec(
-      url.pathname,
-    );
+    const match =
+      /^\/(?:t1\/)?sessions\/([^/]+)(?:\/(estimate|summary))?\/?$/i.exec(
+        url.pathname,
+      );
     if (
       url.origin === appOrigin &&
-      match &&
-      (sessionIdSchema.safeParse(match[1]).success ||
-        (match[1]?.toLowerCase() === "new" && !match[2]))
+      (url.pathname === paths.sessionList ||
+        (match &&
+          ((sessionIdSchema.safeParse(match[1]).success &&
+            (!url.pathname.toLowerCase().startsWith("/t1/") || !match[2])) ||
+            url.pathname === paths.newSession)))
     ) {
       return `${url.pathname}${url.search}${url.hash}`;
     }
@@ -45,7 +54,11 @@ export function hostSessionPath(session: Pick<Session, "id" | "status">) {
 }
 
 export function authPath(
-  path: typeof paths.login | typeof paths.register,
+  path:
+    | typeof paths.login
+    | typeof paths.register
+    | typeof paths.t1Login
+    | typeof paths.t1Register,
   returnTo: string,
 ) {
   return `${path}?${new URLSearchParams({ returnTo: safeHostReturnTo(returnTo) })}`;

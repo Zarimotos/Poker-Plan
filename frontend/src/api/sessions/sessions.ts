@@ -24,7 +24,40 @@ export const sessionSchema = z.object({
 export type Session = z.infer<typeof sessionSchema>;
 export type SessionStatus = z.infer<typeof sessionStatusSchema>;
 
+export type SessionFilter = "all" | "active" | "completed";
+const listSchema = z.object({
+  items: z.array(
+    sessionSchema
+      .pick({
+        id: true,
+        name: true,
+        status: true,
+        createdAt: true,
+        updatedAt: true,
+      })
+      .extend({
+        totalTasks: z.number().int().nonnegative(),
+        estimatedTasks: z.number().int().nonnegative(),
+      }),
+  ),
+  nextCursor: z.string().nullable(),
+});
+
 export const sessionsApi = {
+  list(
+    token: string,
+    status: SessionFilter,
+    cursor: string | null,
+    signal: AbortSignal,
+  ) {
+    const params = new URLSearchParams({ status, limit: "25" });
+    if (cursor) params.set("cursor", cursor);
+    return http.request(`/sessions?${params}`, {
+      token,
+      signal,
+      schema: listSchema,
+    });
+  },
   create(token: string, name: string, key: string) {
     return http.request("/sessions", {
       method: "POST",

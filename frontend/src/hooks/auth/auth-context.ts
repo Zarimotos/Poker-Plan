@@ -29,6 +29,7 @@ export interface AuthContract {
 interface AuthContextValue {
   auth: AuthContract;
   runAsHost<T>(operation: (token: string) => Promise<T>): Promise<T>;
+  hostConnectionVersion: number;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);

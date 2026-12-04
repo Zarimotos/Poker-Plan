@@ -13,6 +13,7 @@ import type { PropsWithChildren } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { hostProfile, sessionFixtures } from "../fixtures/host";
+import { preparingRoom } from "../fixtures/room";
 import { emptyQueue, partialSummary } from "../fixtures/workflow";
 import { defaultTimeoutMs } from "../src/api/client/http";
 import { createQueryClient } from "../src/app/query-client";
@@ -76,7 +77,7 @@ it("возвращает ведущего к исходной сессии по�
         tokenType: "Bearer",
         expiresIn: 3600,
         accessToken: "test-token",
-        refreshToken: "discard-me",
+        refreshToken: "issued-refresh",
       });
     }
     if (path.endsWith("/auth/me")) return Response.json(hostProfile);
@@ -111,10 +112,11 @@ it("возвращает ведущего к исходной сессии по�
   expect(router.state.location.pathname).toBe(sessionPath);
   expect(readHostCredentials()).toEqual({
     accessToken: "test-token",
+    refreshToken: "issued-refresh",
     expiresAt: expect.any(Number),
   });
   const entry = sessionStorage.getItem(sessionStorage.key(0) ?? "");
-  expect(entry).not.toContain("discard-me");
+  expect(entry).toContain("issued-refresh");
   expect(entry).not.toContain("test-password");
   router.dispose();
 });
@@ -127,6 +129,7 @@ it("сохраняет выданный токен, пока /me недосту�
         tokenType: "Bearer",
         expiresIn: 3600,
         accessToken: "issued-token",
+        refreshToken: "issued-refresh",
       });
     }
     expect(new Headers(options?.headers).get("Authorization")).toBe(
@@ -185,6 +188,7 @@ it("после регистрации сохраняет returnTo и возвр�
           tokenType: "Bearer",
           expiresIn: 3600,
           accessToken: "token",
+          refreshToken: "issued-refresh",
         });
       if (path.endsWith("/auth/me") || path.endsWith("/auth/register"))
         return Response.json(hostProfile);
@@ -324,6 +328,7 @@ it.each([false, true])(
       vi.fn<typeof globalThis.fetch>(async (input) => {
         const path = new URL(String(input)).pathname;
         if (path.endsWith("/auth/me")) return Response.json(hostProfile);
+        if (path.endsWith("/state")) return Response.json(preparingRoom);
         if (path.endsWith("/summary"))
           return Response.json({ ...partialSummary, status: "CREATED" });
         if (path.endsWith("/tasks")) return Response.json(emptyQueue);

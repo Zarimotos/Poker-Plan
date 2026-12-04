@@ -14,5 +14,12 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "fixtures", "tests", "vite.config.ts"]
+  "include": [
+    "src",
+    "fixtures",
+    "tests",
+    "vite.config.ts",
+    "e2e",
+    "playwright.config.ts"
+  ]
 }

@@ -37,9 +37,21 @@ export function CsvPanel({ sessionId }: { sessionId: string }) {
             if (file) void csv.upload(file).catch(() => {});
           }}
         />
-        <span className="form-hint">Поддерживается формат .csv с разделителем запятая или точка с запятой</span>
+        <span className="form-hint">Используйте разделитель, настроенный на сервере.</span>
       </label>
 
+      {csv.isRestoring && (
+        <p role="status">Восстанавливаем серверный черновик…</p>
+      )}
+      {(csv.error || csv.recovery) && (
+        <button
+          type="button"
+          disabled={csv.isRestoring || !!csv.pending}
+          onClick={() => void csv.refreshDraft().catch(() => {})}
+        >
+          Перечитать черновик
+        </button>
+      )}
       {csv.pending && (
         <p role="status" style={{ marginTop: "0.75rem", color: "var(--primary)", fontWeight: 500 }}>
           Обрабатываем CSV…
