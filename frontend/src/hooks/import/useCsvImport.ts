@@ -76,7 +76,7 @@ export function mergeCsvDraft(
 ): Draft {
   if (!server) return empty;
   if (local?.dirty && local.file?.previewId === server.previewId) {
-    return { ...local, file: server, recovery: null };
+    return { ...local, file: server, preview: null, recovery: null };
   }
   return {
     ...empty,
@@ -224,7 +224,7 @@ export function useCsvImport(sessionId: string | undefined) {
     operation: Operation,
     perform: (
       draft: Draft,
-      start: () => void,
+      start: (submitted?: Draft) => void,
     ) => Promise<{ result: T; draft: Draft }>,
   ) {
     const current = queryClient.getQueryData<ImportState>(key);
@@ -249,11 +249,12 @@ export function useCsvImport(sessionId: string | undefined) {
     const assertAccess = scope.captureAccess();
     const initial = current?.draft ?? empty;
     let dispatched = false;
-    const uncertainDraft: Draft =
+    let uncertainDraft: Draft =
       operation === "confirm"
         ? { ...initial, recovery: "confirm" }
         : { ...empty, recovery: "restart" };
-    function start() {
+    function start(submitted?: Draft) {
+      if (submitted) uncertainDraft = submitted;
       dispatched = true;
       // Reload may interrupt receipt of a response after the server commits.
       if (hostId && id)
@@ -311,7 +312,9 @@ export function useCsvImport(sessionId: string | undefined) {
             assertAccess();
             next = mergeCsvDraft(
               recovered,
-              operation === "validate" && uncertain ? initial : undefined,
+              operation === "validate" && uncertain
+                ? uncertainDraft
+                : undefined,
             );
           }
         } catch {
@@ -420,7 +423,7 @@ export function useCsvImport(sessionId: string | undefined) {
         const mapping = checkedMapping({ ...draft, file });
         const result = await scope.command((token, id, session) => {
           requireImportable(session.status);
-          start();
+          start({ ...draft, mapping, preview: null, dirty: true });
           return csvApi.validate(token, id, file.previewId, mapping);
         });
         return {

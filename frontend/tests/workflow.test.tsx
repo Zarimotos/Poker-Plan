@@ -409,6 +409,59 @@ it("восстанавливает проверенный предпросмот
   expect(mappingIds).toEqual([csvUpload.previewId]);
 });
 
+it.each([false, true])(
+  "восстанавливает отправленную разметку после reload (сервер принял: %s)",
+  async (accepted) => {
+    let release!: () => void;
+    const pending = new Promise<Response>((resolve) => {
+      release = () => resolve(Response.json(csvPreview));
+    });
+    let submitted = false;
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input, options) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/auth/me")) return Response.json(hostProfile);
+      if (path.endsWith("/csv/preview")) {
+        if (options?.method === "PUT") {
+          submitted = true;
+          return pending;
+        }
+        return serverDraft(submitted && accepted ? csvPreview : null);
+      }
+      return Response.json(session);
+    });
+    vi.stubGlobal("fetch", fetch);
+    const original = renderHook(() => useCsvImport(session.id), {
+      wrapper: wrapper(),
+    });
+    await waitFor(() => expect(original.result.current.canEdit).toBe(true));
+    act(() => original.result.current.setMapping(csvMapping));
+    let validation!: Promise<unknown>;
+    act(() => {
+      validation = original.result.current.validate().catch(() => {});
+    });
+    await waitFor(() => expect(submitted).toBe(true));
+    original.unmount();
+    const reload = renderHook(() => useCsvImport(session.id), {
+      wrapper: wrapper(),
+    });
+    await waitFor(() =>
+      expect(reload.result.current.mapping).toEqual(csvMapping),
+    );
+    expect(reload.result.current.file?.previewId).toBe(
+      accepted ? csvPreview.previewId : csvUpload.previewId,
+    );
+    expect(reload.result.current.preview).toEqual(accepted ? csvPreview : null);
+    expect(reload.result.current.canConfirm).toBe(accepted);
+    expect(
+      fetch.mock.calls.filter(([, options]) => options?.method === "PUT"),
+    ).toHaveLength(1);
+    await act(async () => {
+      release();
+      await validation;
+    });
+  },
+);
+
 it("после reload повторяет неопределённое подтверждение с прежним ID только для исходного аккаунта", async () => {
   let host = hostProfile;
   let validated = false;
