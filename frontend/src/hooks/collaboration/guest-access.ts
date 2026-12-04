@@ -54,6 +54,18 @@ export function existingGuest(inviteToken: string) {
   return guest && guest.expiresAt > Date.now() ? guest : undefined;
 }
 
+export function forgetGuest(
+  identity: NonNullable<ReturnType<typeof readGuest>>,
+) {
+  const current = readGuest(identity.sessionId);
+  if (
+    current?.participantId !== identity.participantId ||
+    current.participantToken !== identity.participantToken
+  )
+    return;
+  write(identity.sessionId, null);
+}
+
 export function readJoinAttempt() {
   return parse("attempt", joinAttemptSchema);
 }

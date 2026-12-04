@@ -6,6 +6,7 @@ import { createQueryClient } from "../src/app/query-client";
 import { AuthProvider } from "../src/hooks/auth/AuthProvider";
 import { writeHostCredentials } from "../src/hooks/auth/host-session-storage";
 import { useRoom } from "../src/hooks/collaboration/useRoom";
+import { useJoin } from "../src/hooks/collaboration/useJoin";
 import { connectSession } from "../src/realtime/session-connection";
 import { useSessionList } from "../src/hooks/sessions/useSessionList";
 import { commandResolution } from "../src/hooks/collaboration/round-recovery";
@@ -179,6 +180,15 @@ it("separates Host and Participant snapshots and hides guest data after access l
   expect(view.result.current.host.key).not.toEqual(
     view.result.current.guest.key,
   );
+  offline = true;
+  await act(async () => {
+    await expect(view.result.current.guest.refresh()).rejects.toMatchObject({
+      kind: "network",
+    });
+  });
+  expect(readGuest(id)?.participantId).toBe(guestId);
+  expect(view.result.current.guest.snapshot?.sessionId).toBe(id);
+  offline = false;
   deny = true;
   await act(async () => {
     await expect(view.result.current.guest.refresh()).rejects.toMatchObject({
@@ -188,15 +198,65 @@ it("separates Host and Participant snapshots and hides guest data after access l
   await waitFor(() => expect(view.result.current.guest.denied).toBe(true));
   expect(view.result.current.guest.snapshot).toBeUndefined();
   expect(view.result.current.host.snapshot?.sessionId).toBe(id);
-  offline = true;
-  await act(async () => {
-    await expect(view.result.current.guest.refresh()).rejects.toMatchObject({
-      kind: "network",
-    });
-  });
-  expect(view.result.current.guest.denied).toBe(true);
-  expect(view.result.current.guest.snapshot).toBeUndefined();
+  expect(readGuest(id)).toBeUndefined();
 });
+
+it.each(["short", "link"])(
+  "joins again via a valid %s invitation after guest rejection",
+  async (kind) => {
+    const sessionId = crypto.randomUUID();
+    const inviteToken = crypto.randomUUID().replaceAll("-", "").toUpperCase();
+    const invitation = kind === "short" ? "ABCDEF" : inviteToken;
+    const joinIds = [crypto.randomUUID(), crypto.randomUUID()];
+    let joined = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof globalThis.fetch>(async (url, init) => {
+        if (String(url).endsWith("/join/preview")) {
+          expect(JSON.parse(String(init?.body))).toEqual(
+            kind === "short" ? { inviteCode: invitation } : { inviteToken },
+          );
+          return Response.json({
+            sessionName: "Room",
+            hostName: "Host",
+            status: "IN_PROGRESS",
+            inviteToken,
+          });
+        }
+        if (String(url).endsWith("/join")) {
+          return Response.json({
+            sessionId,
+            participantId: joinIds[joined++],
+            expiresIn: 100,
+            participantToken: `token-${joined}`,
+          });
+        }
+        return Response.json(
+          { code: "SESSION_NOT_FOUND", message: "Недоступно" },
+          { status: 404 },
+        );
+      }),
+    );
+    await connectGuest(inviteToken, "Гость");
+    const wrapper = provider();
+    const room = renderHook(() => useRoom(sessionId, "PARTICIPANT"), {
+      wrapper,
+    });
+    await waitFor(() => expect(room.result.current.denied).toBe(true));
+    expect(readGuest(sessionId)).toBeUndefined();
+    room.unmount();
+    const join = renderHook(useJoin, { wrapper });
+    expect(join.result.current.existingRoom(invitation)).toBeUndefined();
+    await act(async () => join.result.current.lookup(invitation));
+    await waitFor(() =>
+      expect(join.result.current.preview?.sessionName).toBe("Room"),
+    );
+    await act(async () => {
+      await expect(join.result.current.join("Гость")).resolves.toBe(sessionId);
+    });
+    expect(readGuest(sessionId)?.participantId).toBe(joinIds[1]);
+  },
+);
 
 it("discards a delayed older REST result and waits for a notified revision", async () => {
   storeHost();

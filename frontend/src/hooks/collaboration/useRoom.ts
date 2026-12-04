@@ -7,7 +7,7 @@ import { sessionIdSchema } from "../../api/sessions/sessions";
 import { connectSession } from "../../realtime/session-connection";
 import type { ConnectionState } from "../../realtime/session-connection";
 import { useAuthContext } from "../auth/auth-context";
-import { guestToken, readGuest } from "./guest-access";
+import { forgetGuest, guestToken, readGuest } from "./guest-access";
 import {
   newerRoom,
   nextRevision,
@@ -117,7 +117,14 @@ export function useRoom(sessionId: string | undefined, role: RoomRole) {
         }
         return snapshot;
       } catch (error) {
-        if (roomAccessLost(error)) client.setQueryData(key, null);
+        if (roomAccessLost(error) && !signal.aborted) {
+          if (guest) forgetGuest(guest);
+          client.setQueryData(key, null);
+          client.removeQueries({
+            queryKey: key,
+            predicate: (entry) => entry.queryKey.length > key.length,
+          });
+        }
         throw error;
       }
     },
