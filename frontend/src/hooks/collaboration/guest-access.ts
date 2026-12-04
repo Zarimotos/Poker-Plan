@@ -66,24 +66,28 @@ export function forgetGuest(
   write(identity.sessionId, null);
 }
 
-export function readJoinAttempt() {
-  return parse("attempt", joinAttemptSchema);
+const attemptKey = (token: string) => "attempt." + token.toUpperCase();
+
+export function readJoinAttempt(inviteToken: string) {
+  const saved = parse(attemptKey(inviteToken), joinAttemptSchema);
+  if (saved) return saved;
+  const legacy = parse("attempt", joinAttemptSchema);
+  return legacy?.inviteToken.toUpperCase() === inviteToken.toUpperCase()
+    ? legacy
+    : undefined;
 }
 
-let joining = false;
+const joining = new Set<string>();
 export async function connectGuest(inviteToken: string, displayName: string) {
-  if (joining)
+  inviteToken = inviteToken.toUpperCase();
+  if (joining.has(inviteToken))
     throw new ApiError(
       "client",
       "JOIN_PENDING",
       "Подключение уже выполняется.",
     );
-  const saved = readJoinAttempt();
-  if (
-    saved &&
-    (inviteToken !== saved.inviteToken ||
-      displayName.trim() !== saved.displayName)
-  ) {
+  const saved = readJoinAttempt(inviteToken);
+  if (saved && displayName.trim() !== saved.displayName) {
     throw new ApiError(
       "client",
       "JOIN_RECOVERY_REQUIRED",
@@ -110,8 +114,12 @@ export async function connectGuest(inviteToken: string, displayName: string) {
 }
 
 async function sendJoin(attempt: JoinAttempt) {
-  joining = true;
-  write("attempt", JSON.stringify(attempt));
+  const token = attempt.inviteToken.toUpperCase();
+  const key = attemptKey(token);
+  joining.add(token);
+  write(key, JSON.stringify(attempt));
+  if (parse("attempt", joinAttemptSchema)?.inviteToken.toUpperCase() === token)
+    write("attempt", null);
   try {
     const result = await invitationsApi.join(attempt);
     const guest = {
@@ -121,17 +129,17 @@ async function sendJoin(attempt: JoinAttempt) {
     };
     write(result.sessionId, JSON.stringify(guest));
     write("invite." + attempt.inviteToken.toUpperCase(), guest.sessionId);
-    write("attempt", null);
+    write(key, null);
     return guest.sessionId;
   } catch (error) {
     if (
       !isOutcomeUncertain(error) &&
       !(error instanceof ApiError && error.status === 429)
     )
-      write("attempt", null);
+      write(key, null);
     throw error;
   } finally {
-    joining = false;
+    joining.delete(token);
   }
 }
 

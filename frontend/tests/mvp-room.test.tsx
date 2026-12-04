@@ -427,7 +427,7 @@ it("repeats guest join with the same stable invitation, UUID and normalized name
   await expect(connectGuest(token, " Гость ")).rejects.toMatchObject({
     code: "NETWORK_ERROR",
   });
-  expect(readJoinAttempt()?.displayName).toBe("Гость");
+  expect(readJoinAttempt(token)?.displayName).toBe("Гость");
   await expect(connectGuest(token, "Другое имя")).rejects.toMatchObject({
     code: "JOIN_RECOVERY_REQUIRED",
   });
@@ -437,11 +437,39 @@ it("repeats guest join with the same stable invitation, UUID and normalized name
   );
   expect(bodies[0]).toEqual(bodies[1]);
   expect(bodies[0].joinAttemptId).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-4/);
-  expect(readJoinAttempt()).toBeUndefined();
+  expect(readJoinAttempt(token)).toBeUndefined();
   expect(guestToken(room, guestId)).toBe("guest-proof");
   expect(() => guestToken(id, guestId)).toThrow();
   await expect(connectGuest(token, "Гость")).resolves.toBe(room);
   expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it("can join B while keeping the uncertain attempt for A", async () => {
+  const first = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+  const second = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC";
+  const reply = (sessionId: string) =>
+    Response.json({
+      sessionId,
+      participantId: guestId,
+      participantToken: "guest",
+      expiresIn: 100,
+    });
+  const roomA = crypto.randomUUID();
+  const roomB = crypto.randomUUID();
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockRejectedValueOnce(new TypeError("response lost"))
+    .mockResolvedValueOnce(reply(roomB))
+    .mockResolvedValueOnce(reply(roomA));
+  vi.stubGlobal("fetch", fetch);
+  await expect(connectGuest(first, "Гость А")).rejects.toMatchObject({
+    kind: "network",
+  });
+  const saved = readJoinAttempt(first);
+  await expect(connectGuest(second, "Гость Б")).resolves.toBe(roomB);
+  expect(readJoinAttempt(first)).toEqual(saved);
+  await expect(connectGuest(first, "Гость А")).resolves.toBe(roomA);
+  expect(fetch.mock.calls[0]?.[1]?.body).toBe(fetch.mock.calls[2]?.[1]?.body);
 });
 
 it("loads and paginates a server-side session filter using the returned cursor", async () => {

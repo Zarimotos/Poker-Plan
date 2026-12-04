@@ -149,7 +149,8 @@ function JoinForm({ invitation }: { invitation?: string }) {
       {join.recoveryName ? (
         <section>
           <p>
-            Проверьте результат предыдущего подключения для {join.recoveryName}.
+            Проверьте результат подключения к комнате «
+            {join.preview?.sessionName}» под именем {join.recoveryName}.
           </p>
           <button
             disabled={join.isJoining}
@@ -157,6 +158,20 @@ function JoinForm({ invitation }: { invitation?: string }) {
           >
             Восстановить подключение
           </button>
+          {invitation ? (
+            <Link to={paths.join}>Другое приглашение</Link>
+          ) : (
+            <button
+              type="button"
+              disabled={join.isJoining}
+              onClick={() => {
+                join.resetPreview();
+                setSubmitted(false);
+              }}
+            >
+              Другое приглашение
+            </button>
+          )}
         </section>
       ) : (
         <>

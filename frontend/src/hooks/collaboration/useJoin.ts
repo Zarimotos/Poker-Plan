@@ -23,7 +23,7 @@ export function useJoin() {
     mutationFn: ({ token, name }: { token: string; name: string }) =>
       connectGuest(token, name),
   });
-  const attempt = readJoinAttempt();
+  const attempt = preview.data && readJoinAttempt(preview.data.inviteToken);
   return {
     preview: preview.data
       ? {
