@@ -82,12 +82,13 @@ export function HistoryPanel({ room }: { room: RoomContract }) {
           <Report report={history.rejectedReport} />
         </>
       )}
-      {history.error && (
-        <>
-          <Failure error={history.error} />
-          <button onClick={() => run(history.refresh)}>Обновить отчёт</button>
-        </>
-      )}
+      <Failure error={history.error} />
+      <button
+        disabled={history.isRefreshing || history.isPending}
+        onClick={() => run(history.refresh)}
+      >
+        Обновить отчёт
+      </button>
       {history.isPending && <p role="status">Сохраняем историю…</p>}
       {room.snapshot?.status === "IN_PROGRESS" ||
       room.snapshot?.status === "COMPLETED" ? (
