@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, isOutcomeUncertain } from "../../api/client/error";
 import { invitationsApi } from "../../api/collaboration/invitations";
 import { historyApi, rejectedHistoryReport } from "../../api/history/history";
@@ -6,6 +6,7 @@ import { downloadExport, fetchExport } from "../../api/import/export";
 import { workflowApi } from "../../api/sessions/workflow";
 import { roomAccessLost } from "./room-state";
 import type { RoomContract } from "./useRoom";
+import { useRoomMutation } from "./useRoomMutation";
 
 function checked<T>(room: RoomContract, action: () => Promise<T>) {
   return action().catch((error: unknown) => {
@@ -67,27 +68,27 @@ export function useHistory(room: RoomContract) {
         room.request((token, id) => historyApi.read(token, id, signal)),
       ),
   });
-  const mutation = useMutation({
-    mutationFn: async (file: File | null) => {
-      requireAction(room.actions.editHistory);
-      try {
-        const report = await checked(room, () =>
-          room.request(async (token, id) => {
-            if (file) return historyApi.replace(token, id, file);
-            await historyApi.remove(token, id);
-            return null;
-          }),
-        );
-        await client.cancelQueries({ queryKey: key, exact: true });
-        client.setQueryData(key, report);
-        return report;
-      } catch (error) {
-        if (isOutcomeUncertain(error)) await query.refetch();
-        if (error instanceof ApiError && error.code === "HISTORY_LOCKED")
-          void room.refresh().catch(() => {});
-        throw error;
-      }
-    },
+  const mutation = useRoomMutation(room, async (file: File | null) => {
+    requireAction(room.actions.editHistory);
+    try {
+      const report = await checked(room, () =>
+        room.request(async (token, id) => {
+          if (file) return historyApi.replace(token, id, file);
+          await historyApi.remove(token, id);
+          return null;
+        }),
+      );
+      await client.cancelQueries({ queryKey: key, exact: true });
+      if (room.isActive()) client.setQueryData(key, report);
+      else void client.invalidateQueries({ queryKey: key, exact: true });
+      return report;
+    } catch (error) {
+      if (isOutcomeUncertain(error))
+        await client.invalidateQueries({ queryKey: key, exact: true });
+      if (error instanceof ApiError && error.code === "HISTORY_LOCKED")
+        void room.refresh().catch(() => {});
+      throw error;
+    }
   });
   return {
     report: permitted ? query.data : undefined,
@@ -95,6 +96,7 @@ export function useHistory(room: RoomContract) {
       ? rejectedHistoryReport(mutation.error)
       : undefined,
     isLoading: permitted && query.isLoading,
+    isRefreshing: permitted && query.isFetching,
     error: permitted ? (mutation.error ?? query.error) : null,
     isPending: mutation.isPending,
     canEdit: room.actions.editHistory && !mutation.isPending,
@@ -105,11 +107,9 @@ export function useHistory(room: RoomContract) {
 }
 
 export function useInvitation(room: RoomContract) {
-  const mutation = useMutation({
-    mutationFn: async () => {
-      requireAction(room.actions.invite);
-      return checked(room, () => room.request(invitationsApi.create));
-    },
+  const mutation = useRoomMutation(room, async () => {
+    requireAction(room.actions.invite);
+    return checked(room, () => room.request(invitationsApi.create));
   });
   const data =
     room.snapshot?.status !== "COMPLETED" && room.snapshot
@@ -123,7 +123,7 @@ export function useInvitation(room: RoomContract) {
     canCreate: room.actions.invite && !mutation.isPending,
     isPending: mutation.isPending,
     error: mutation.error,
-    create: mutation.mutateAsync,
+    create: () => mutation.mutateAsync(undefined),
   };
 }
 
@@ -165,12 +165,10 @@ export function useRoomSummary(room: RoomContract, active: boolean) {
         room.request((token, id) => workflowApi.summary(token, id, signal)),
       ),
   });
-  const exported = useMutation({
-    mutationFn: async () => {
-      requireAction(room.actions.export);
-      const file = await checked(room, () => room.request(fetchExport));
-      downloadExport(file);
-    },
+  const exported = useRoomMutation(room, async () => {
+    requireAction(room.actions.export);
+    const file = await checked(room, () => room.request(fetchExport));
+    if (room.isActive()) downloadExport(file);
   });
   return {
     allowed,
@@ -179,7 +177,7 @@ export function useRoomSummary(room: RoomContract, active: boolean) {
     error: allowed && active ? query.error : null,
     refresh: query.refetch,
     canExport: room.actions.export && !exported.isPending,
-    exportCsv: exported.mutateAsync,
+    exportCsv: () => exported.mutateAsync(undefined),
     exportError: exported.error,
     isExporting: exported.isPending,
   };

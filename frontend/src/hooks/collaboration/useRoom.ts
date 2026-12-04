@@ -1,5 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ApiError } from "../../api/client/error";
 import { roomApi } from "../../api/collaboration/room";
 import type { RoomRole, RoomSnapshot } from "../../api/collaboration/room";
@@ -49,6 +56,14 @@ export function useRoom(sessionId: string | undefined, role: RoomRole) {
     [role, actor, id],
   );
   const sync = useMemo(() => createRoomRevision(key), [key]);
+  const active = useRef<typeof key | null>(null);
+  useLayoutEffect(() => {
+    active.current = key;
+    return () => {
+      active.current = null;
+    };
+  }, [key]);
+  const isActive = useCallback(() => active.current === key, [key]);
   const [target, setTarget] = useState<{
     scope: typeof sync;
     revision: number;
@@ -139,11 +154,13 @@ export function useRoom(sessionId: string | undefined, role: RoomRole) {
   const error = query.error ?? (denied ? invalidRoom() : null);
   const refetch = query.refetch;
   const refresh = useCallback(async () => {
+    if (!isActive()) throw invalidRoom();
     const result = await refetch();
+    if (!isActive()) throw invalidRoom();
     if (result.error) throw result.error;
     if (!result.data) throw invalidRoom();
     return result.data;
-  }, [refetch]);
+  }, [isActive, refetch]);
 
   useEffect(() => {
     if (!expiresAt || expired) return;
@@ -165,12 +182,13 @@ export function useRoom(sessionId: string | undefined, role: RoomRole) {
 
   const expectRevision = useCallback(
     (revision: number) => {
+      if (!isActive()) return;
       const observed =
         client.getQueryData<RoomSnapshot | null>(key)?.revision ?? -1;
       const next = sync.expect(revision, observed);
       if (next !== undefined) setTarget({ scope: sync, revision: next });
     },
-    [client, key, sync],
+    [client, isActive, key, sync],
   );
 
   const required = target?.scope === sync ? target.revision : -1;
@@ -214,6 +232,7 @@ export function useRoom(sessionId: string | undefined, role: RoomRole) {
     key,
     actor,
     role,
+    isActive,
     request,
     expectRevision,
     refresh,

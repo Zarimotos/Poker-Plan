@@ -1,5 +1,5 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { ApiError, isOutcomeUncertain } from "../../api/client/error";
 import { roomApi } from "../../api/collaboration/room";
 import { workflowApi } from "../../api/sessions/workflow";
@@ -11,6 +11,7 @@ import {
 } from "./round-recovery";
 import type { PendingRoomCommand, RoomCommand } from "./round-recovery";
 import type { RoomContract } from "./useRoom";
+import { useRoomMutation } from "./useRoomMutation";
 
 const unavailable = () =>
   new ApiError(
@@ -58,36 +59,40 @@ export function useRoomCommands(room: RoomContract) {
   }>();
   const pending =
     checkpoint?.scope === scope ? checkpoint.value : readRoomCommand(scope);
-  const [recoveryError, setRecoveryError] = useState<ApiError | null>(null);
-  const running = useRef(false);
+  const [recoveryError, setRecoveryError] = useState<{
+    scope: string;
+    error: ApiError;
+  }>();
 
-  const { snapshot, expectRevision } = room;
+  const { snapshot, expectRevision, isActive } = room;
   useEffect(() => {
     if (pending?.revision !== undefined) expectRevision(pending.revision);
   }, [expectRevision, pending?.revision]);
 
   useEffect(() => {
-    if (!room.fresh || !snapshot || !pending || running.current) return;
+    if (!room.fresh || !snapshot || !pending || activeScopes.has(scope)) return;
     const outcome = commandResolution(snapshot, pending);
     if (outcome === "resolved" || outcome === "superseded") {
       saveRoomCommand(scope, null);
       // The visible state is already known from the cache. Update the recovery UI.
       queueMicrotask(() => {
+        if (!isActive()) return;
         setCheckpoint({ scope, value: null });
-        if (outcome === "superseded") setRecoveryError(advanced());
+        if (outcome === "superseded")
+          setRecoveryError({ scope, error: advanced() });
       });
     }
-  }, [scope, room.fresh, snapshot, pending]);
+  }, [scope, room.fresh, snapshot, pending, isActive]);
 
-  const mutation = useMutation({
-    mutationFn: async (input: RoomCommand | "recover") => {
+  const mutation = useRoomMutation(
+    room,
+    async (input: RoomCommand | "recover") => {
       if (activeScopes.has(scope)) throw unavailable();
       activeScopes.add(scope);
-      running.current = true;
-      setRecoveryError(null);
+      setRecoveryError(undefined);
       const store = (value: PendingRoomCommand | null) => {
         saveRoomCommand(scope, value);
-        setCheckpoint({ scope, value });
+        if (isActive()) setCheckpoint({ scope, value });
       };
       try {
         const saved = readRoomCommand(scope);
@@ -181,11 +186,10 @@ export function useRoomCommands(room: RoomContract) {
           queryKey: ["host", room.actor, "session-list"],
         });
       } finally {
-        running.current = false;
         activeScopes.delete(scope);
       }
     },
-  });
+  );
   const taskId = snapshot?.currentTask?.id;
   const roundId = snapshot?.round?.id;
   function inRound(kind: "vote" | "finalize", points: number) {
@@ -196,7 +200,9 @@ export function useRoomCommands(room: RoomContract) {
   return {
     actions: roomActions(snapshot, room.fresh && enabled),
     pending: mutation.isPending ? mutation.variables : null,
-    error: mutation.error ?? recoveryError,
+    error:
+      mutation.error ??
+      (recoveryError?.scope === scope ? recoveryError.error : null),
     recovery: room.snapshot ? pending?.command.kind : undefined,
     recover: () => mutation.mutateAsync("recover"),
     start: () => mutation.mutateAsync({ kind: "start" }),

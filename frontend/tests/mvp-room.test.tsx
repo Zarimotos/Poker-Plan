@@ -6,6 +6,12 @@ import { createQueryClient } from "../src/app/query-client";
 import { AuthProvider } from "../src/hooks/auth/AuthProvider";
 import { writeHostCredentials } from "../src/hooks/auth/host-session-storage";
 import { useRoom } from "../src/hooks/collaboration/useRoom";
+import type { RoomContract } from "../src/hooks/collaboration/useRoom";
+import {
+  useHistory,
+  useInvitation,
+  useRoomSummary,
+} from "../src/hooks/collaboration/useRoomResources";
 import { useJoin } from "../src/hooks/collaboration/useJoin";
 import { connectSession } from "../src/realtime/session-connection";
 import { useSessionList } from "../src/hooks/sessions/useSessionList";
@@ -39,6 +45,108 @@ vi.mock("../src/realtime/session-connection", () => ({
 }));
 
 const id = preparingRoom.sessionId;
+
+it.each(["session", "actor"])(
+  "scopes late resource mutations to the original %s",
+  async (changed) => {
+    let release!: () => void;
+    const delayed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let active: RoomContract;
+    const createRoom = (actor: string, sessionId: string): RoomContract => {
+      const snapshot = { ...preparingRoom, participantId: actor, sessionId };
+      const room = {
+        id: sessionId,
+        actor,
+        role: "HOST",
+        key: ["room", "HOST", actor, sessionId],
+        snapshot,
+        actions: { ...roomActions(snapshot, true), export: true },
+        denied: false,
+        isActive: () => active === room,
+        refresh: async () => snapshot,
+        request: <T,>(load: (token: string, id: string) => Promise<T>) =>
+          load(actor, sessionId),
+      } as Partial<RoomContract> as RoomContract;
+      return room;
+    };
+    const first = createRoom(hostProfile.id, id);
+    const second =
+      changed === "session"
+        ? createRoom(hostProfile.id, guestId)
+        : createRoom(guestId, id);
+    active = first;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof globalThis.fetch>(async (url, options) => {
+        const path = String(url);
+        if (path.endsWith("/invitations")) {
+          await delayed;
+          return Response.json({
+            inviteCode: "ABCDEF",
+            invitePath: "/join/0123456789abcdef0123456789abcdef",
+          });
+        }
+        if (options?.method === "PUT" || options?.method === "DELETE") {
+          await delayed;
+          return Response.json(
+            { code: "HISTORY_LOCKED", message: "Old room" },
+            { status: 409 },
+          );
+        }
+        if (path.includes("/export")) {
+          await delayed;
+          return new Response("id,title", {
+            headers: { "Content-Type": "text/csv" },
+          });
+        }
+        return Response.json(
+          { code: "HISTORY_NOT_FOUND", message: "Absent" },
+          { status: 404 },
+        );
+      }),
+    );
+    const view = renderHook(
+      ({ room }) => ({
+        invite: useInvitation(room),
+        history: useHistory(room),
+        summary: useRoomSummary(room, false),
+      }),
+      { wrapper: provider(), initialProps: { room: first } },
+    );
+    let operations!: Promise<PromiseSettledResult<unknown>[]>;
+    act(() => {
+      operations = Promise.allSettled([
+        view.result.current.invite.create(),
+        view.result.current.history.remove(),
+        view.result.current.summary.exportCsv(),
+      ]);
+    });
+    await waitFor(() => {
+      expect(view.result.current.invite.isPending).toBe(true);
+      expect(view.result.current.history.isPending).toBe(true);
+      expect(view.result.current.summary.isExporting).toBe(true);
+    });
+    active = second;
+    view.rerender({ room: second });
+    expect(view.result.current.invite.isPending).toBe(false);
+    expect(view.result.current.history.isPending).toBe(false);
+    expect(view.result.current.summary.isExporting).toBe(false);
+    await act(async () => {
+      release();
+      const outcomes = await operations;
+      expect(outcomes.map((item) => item.status)).toEqual([
+        "fulfilled",
+        "rejected",
+        "fulfilled",
+      ]);
+    });
+    expect(view.result.current.invite.invitation).toBeUndefined();
+    expect(view.result.current.history.error).toBeNull();
+    expect(view.result.current.summary.exportError).toBeNull();
+  },
+);
 function provider() {
   const client = createQueryClient();
   return function Wrapper({ children }: PropsWithChildren) {
@@ -81,7 +189,7 @@ it("reconciles a failed subscription read while SignalR stays connected", async 
     wrapper: provider(),
   });
   await waitFor(() => expect(connectSession).toHaveBeenCalledTimes(1));
-  const callbacks = vi.mocked(connectSession).mock.calls[0][2];
+  const callbacks = vi.mocked(connectSession).mock.calls[0]![2];
   act(() => {
     callbacks.status("connected");
     callbacks.subscribed();
