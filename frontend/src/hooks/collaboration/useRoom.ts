@@ -224,7 +224,11 @@ export function useRoom(sessionId: string | undefined, role: RoomRole) {
   ]);
 
   const fresh =
-    !!snapshot && query.isFetchedAfterMount && !error && revision >= required;
+    !!snapshot &&
+    query.isFetchedAfterMount &&
+    !error &&
+    query.failureCount === 0 &&
+    revision >= required;
   const synchronization = denied ? "denied" : fresh ? "current" : "pending";
   const view = snapshot ? roomView(snapshot) : undefined;
   return {
