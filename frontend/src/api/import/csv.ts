@@ -26,7 +26,7 @@ export type ColumnMapping = {
 };
 
 const count = z.number().int().nonnegative();
-const uploadSchema = z.object({
+export const csvUploadSchema = z.object({
   previewId: z.uuid(),
   columns: z.array(z.object({ index: count, name: z.string() })),
   totalRows: count,
@@ -57,23 +57,22 @@ const confirmSchema = z.object({
   alreadyImported: z.boolean().optional(),
 });
 
-export type CsvUpload = z.infer<typeof uploadSchema>;
+export type CsvUpload = z.infer<typeof csvUploadSchema>;
 export type CsvPreview = z.infer<typeof previewSchema>;
 export type CsvImportResult = z.infer<typeof confirmSchema>;
 
 const timeoutMs = Number(import.meta.env.VITE_CSV_TIMEOUT_MS || 45_000);
 
 export const csvApi = {
-  upload(token: string, id: string, file: File, signal: AbortSignal) {
+  upload(token: string, id: string, file: File) {
     const body = new FormData();
     body.append("file", file);
     return http.request(`/sessions/${id}/csv/preview`, {
       method: "POST",
       token,
       body,
-      signal,
       timeoutMs,
-      schema: uploadSchema,
+      schema: csvUploadSchema,
     });
   },
   validate(
@@ -81,32 +80,28 @@ export const csvApi = {
     id: string,
     previewId: string,
     mapping: ColumnMapping[],
-    signal: AbortSignal,
   ) {
     return http.request(`/sessions/${id}/csv/preview`, {
       method: "PUT",
       token,
       body: { previewId, mapping },
-      signal,
       timeoutMs,
       schema: previewSchema,
     });
   },
-  confirm(token: string, id: string, previewId: string, signal: AbortSignal) {
+  confirm(token: string, id: string, previewId: string) {
     return http.request(`/sessions/${id}/csv/import`, {
       method: "POST",
       token,
       body: { previewId },
-      signal,
       timeoutMs,
       schema: confirmSchema,
     });
   },
-  cancel(token: string, id: string, previewId: string, signal: AbortSignal) {
+  cancel(token: string, id: string, previewId: string) {
     return http.request(`/sessions/${id}/csv/preview/${previewId}`, {
       method: "DELETE",
       token,
-      signal,
       timeoutMs,
     });
   },

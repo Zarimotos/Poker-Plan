@@ -2,9 +2,8 @@ import { Navigate, Outlet, useLocation } from "react-router";
 import { useAuth } from "../hooks/auth/useAuth";
 import { authPath, paths } from "./paths";
 
-export function RequireHost() {
+export function HostProfileRecovery() {
   const auth = useAuth();
-  const location = useLocation();
 
   if (auth.status === "checking") return <p role="status">Проверяем вход…</p>;
   if (auth.status === "unavailable") {
@@ -17,9 +16,23 @@ export function RequireHost() {
       </main>
     );
   }
+  return null;
+}
+
+export function RequireHost() {
+  const auth = useAuth();
+  const location = useLocation();
+  if (auth.status === "checking" || auth.status === "unavailable")
+    return <HostProfileRecovery />;
   if (auth.status === "anonymous") {
     const returnTo = location.pathname + location.search + location.hash;
-    return <Navigate replace to={authPath(paths.login, returnTo)} />;
+    return (
+      <Navigate
+        replace
+        to={authPath(paths.login, returnTo)}
+        state={location.state}
+      />
+    );
   }
   return <Outlet />;
 }

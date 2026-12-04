@@ -13,9 +13,10 @@ import type { PropsWithChildren } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { hostProfile, sessionFixtures } from "../fixtures/host";
+import { emptyQueue, partialSummary } from "../fixtures/workflow";
 import { defaultTimeoutMs } from "../src/api/client/http";
 import { createQueryClient } from "../src/app/query-client";
-import { paths, safeHostReturnTo } from "../src/app/paths";
+import { authPath, paths, safeHostReturnTo } from "../src/app/paths";
 import { routes } from "../src/app/router";
 import { AuthProvider } from "../src/hooks/auth/AuthProvider";
 import {
@@ -24,6 +25,10 @@ import {
 } from "../src/hooks/auth/host-session-storage";
 import { useAuth } from "../src/hooks/auth/useAuth";
 import { useCreateSession } from "../src/hooks/sessions/useCreateSession";
+import {
+  useLastSession,
+  useRememberSession,
+} from "../src/hooks/sessions/useLastSession";
 import { useSession } from "../src/hooks/sessions/useSession";
 
 const savedSession = sessionFixtures.CREATED;
@@ -52,7 +57,10 @@ function storedHost() {
   });
 }
 
-beforeEach(() => sessionStorage.clear());
+beforeEach(() => {
+  sessionStorage.clear();
+  localStorage.clear();
+});
 afterEach(() => {
   cleanup();
   onlineManager.setOnline(true);
@@ -108,6 +116,277 @@ it("возвращает ведущего к исходной сессии по�
   const entry = sessionStorage.getItem(sessionStorage.key(0) ?? "");
   expect(entry).not.toContain("discard-me");
   expect(entry).not.toContain("test-password");
+  router.dispose();
+});
+
+it("сохраняет выданный токен, пока /me недоступен, и восстанавливает вход после reload", async () => {
+  let profileUnavailable = true;
+  const fetch = vi.fn<typeof globalThis.fetch>(async (input, options) => {
+    if (String(input).endsWith("/auth/login")) {
+      return Response.json({
+        tokenType: "Bearer",
+        expiresIn: 3600,
+        accessToken: "issued-token",
+      });
+    }
+    expect(new Headers(options?.headers).get("Authorization")).toBe(
+      "Bearer issued-token",
+    );
+    return profileUnavailable
+      ? new Response(null, { status: 503 })
+      : Response.json(hostProfile);
+  });
+  vi.stubGlobal("fetch", fetch);
+  const app = providers();
+  app.queryClient.setDefaultOptions({ queries: { retry: false } });
+  const login = renderHook(useAuth, { wrapper: app.Wrapper });
+  await act(async () => {
+    await expect(
+      login.result.current.login({
+        email: hostProfile.email,
+        password: "example-password",
+      }),
+    ).rejects.toMatchObject({ status: 503 });
+  });
+  await waitFor(() => expect(login.result.current.status).toBe("unavailable"));
+  expect(readHostCredentials()?.accessToken).toBe("issued-token");
+  login.unmount();
+  profileUnavailable = false;
+  const restored = renderHook(useAuth, { wrapper: providers().Wrapper });
+  await waitFor(() =>
+    expect(restored.result.current.user).toEqual(hostProfile),
+  );
+  expect(
+    fetch.mock.calls.filter(([url]) => String(url).endsWith("/auth/login")),
+  ).toHaveLength(1);
+});
+
+it("после истечения срока не отправляет сохранённый токен в /me", () => {
+  writeHostCredentials({
+    accessToken: "expired-token",
+    expiresAt: Date.now() - 1,
+  });
+  const fetch = vi.fn<typeof globalThis.fetch>();
+  vi.stubGlobal("fetch", fetch);
+  const { result } = renderHook(useAuth, { wrapper: providers().Wrapper });
+  expect(result.current.status).toBe("anonymous");
+  expect(readHostCredentials()).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("после регистрации сохраняет returnTo и возвращается на лендинг одним нажатием Назад", async () => {
+  const destination = sessionPath + "?source=invite#csv";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof globalThis.fetch>(async (input) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/auth/login"))
+        return Response.json({
+          tokenType: "Bearer",
+          expiresIn: 3600,
+          accessToken: "token",
+        });
+      if (path.endsWith("/auth/me") || path.endsWith("/auth/register"))
+        return Response.json(hostProfile);
+      if (path.endsWith("/tasks")) return Response.json(emptyQueue);
+      return Response.json(savedSession);
+    }),
+  );
+  const router = createMemoryRouter(routes, {
+    initialEntries: [paths.home, destination],
+  });
+  const { Wrapper } = providers();
+  render(
+    <Wrapper>
+      <RouterProvider router={router} />
+    </Wrapper>,
+  );
+  await screen.findByRole("heading", { name: "Вход ведущего" });
+  fireEvent.click(screen.getByRole("link", { name: "Зарегистрироваться" }));
+  await screen.findByRole("heading", { name: "Регистрация ведущего" });
+  expect(router.state.location.search).toBe(
+    new URL(authPath(paths.register, destination), "https://app.test").search,
+  );
+  fireEvent.change(screen.getByLabelText(/^Имя/), {
+    target: { value: hostProfile.displayName },
+  });
+  fireEvent.change(screen.getByLabelText("Электронная почта"), {
+    target: { value: hostProfile.email },
+  });
+  fireEvent.change(screen.getByLabelText("Пароль"), {
+    target: { value: "test-password" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Зарегистрироваться" }));
+  await screen.findByRole("heading", { name: "Вход ведущего" });
+  fireEvent.change(screen.getByLabelText("Электронная почта"), {
+    target: { value: hostProfile.email },
+  });
+  fireEvent.change(screen.getByLabelText("Пароль"), {
+    target: { value: "test-password" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Войти" }));
+  await screen.findByText(savedSession.name);
+  expect(router.state.location).toMatchObject({
+    pathname: sessionPath,
+    search: "?source=invite",
+    hash: "#csv",
+  });
+  await act(async () => {
+    await router.navigate(-1);
+  });
+  expect(router.state.location.pathname).toBe(paths.home);
+  router.dispose();
+});
+
+it("сверяет последнюю сессию с сервером и изолирует указатель по Host", async () => {
+  storedHost();
+  let profile = hostProfile;
+  let status = savedSession.status;
+  let failure: number | undefined;
+  const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+    if (String(input).endsWith("/auth/me")) return Response.json(profile);
+    if (failure) return new Response(null, { status: failure });
+    return Response.json({ ...savedSession, status });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const { Wrapper } = providers();
+  const original = renderHook(
+    () => {
+      useRememberSession(savedSession);
+      return useLastSession();
+    },
+    { wrapper: Wrapper },
+  );
+  await waitFor(() =>
+    expect(original.result.current.session).toEqual(savedSession),
+  );
+  original.unmount();
+
+  const restored = renderHook(useLastSession, { wrapper: providers().Wrapper });
+  await waitFor(() =>
+    expect(restored.result.current.lastSessionId).toBe(savedSession.id),
+  );
+  for (const [serverStatus, route] of [
+    ["CREATED", paths.session(savedSession.id)],
+    ["TASKS_IMPORTED", paths.session(savedSession.id)],
+    ["IN_PROGRESS", paths.estimate(savedSession.id)],
+    ["COMPLETED", paths.summary(savedSession.id)],
+  ] as const) {
+    status = serverStatus;
+    await act(async () => {
+      await expect(restored.result.current.resolveLastSession()).resolves.toBe(
+        route,
+      );
+    });
+  }
+  failure = 503;
+  await act(async () => {
+    await expect(
+      restored.result.current.resolveLastSession(),
+    ).rejects.toMatchObject({ status: 503 });
+  });
+  expect(restored.result.current.lastSessionId).toBe(savedSession.id);
+  restored.unmount();
+
+  profile = { ...hostProfile, id: "918910d3-affa-43b5-b1cc-5a2ef5f5630d" };
+  const other = renderHook(
+    () => ({ auth: useAuth(), last: useLastSession() }),
+    {
+      wrapper: providers().Wrapper,
+    },
+  );
+  await waitFor(() => expect(other.result.current.auth.user).toEqual(profile));
+  expect(other.result.current.last.lastSessionId).toBeNull();
+  other.unmount();
+
+  profile = hostProfile;
+  failure = 404;
+  const unavailable = renderHook(useLastSession, {
+    wrapper: providers().Wrapper,
+  });
+  await waitFor(() =>
+    expect(unavailable.result.current.error?.status).toBe(404),
+  );
+  await act(async () => {
+    await expect(
+      unavailable.result.current.resolveLastSession(),
+    ).resolves.toBeNull();
+  });
+  expect(unavailable.result.current.lastSessionId).toBeNull();
+});
+
+it.each([false, true])(
+  "возвращает из итогов в лобби с внутренней историей и без неё (%s)",
+  async (direct) => {
+    storedHost();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof globalThis.fetch>(async (input) => {
+        const path = new URL(String(input)).pathname;
+        if (path.endsWith("/auth/me")) return Response.json(hostProfile);
+        if (path.endsWith("/summary"))
+          return Response.json({ ...partialSummary, status: "CREATED" });
+        if (path.endsWith("/tasks")) return Response.json(emptyQueue);
+        return Response.json(savedSession);
+      }),
+    );
+    const router = createMemoryRouter(routes, {
+      initialEntries: [
+        paths.home,
+        direct ? paths.summary(savedSession.id) : sessionPath,
+      ],
+    });
+    const { Wrapper } = providers();
+    render(
+      <Wrapper>
+        <RouterProvider router={router} />
+      </Wrapper>,
+    );
+    if (!direct)
+      fireEvent.click(
+        await screen.findByRole("link", { name: "Посмотреть итоги" }),
+      );
+    fireEvent.click(await screen.findByRole("link", { name: "В лобби" }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(sessionPath),
+    );
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    expect(router.state.location.pathname).toBe(paths.home);
+    router.dispose();
+  },
+);
+
+it("возвращает из создания другой сессии в исходное лобби", async () => {
+  storedHost();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof globalThis.fetch>(async (input) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/auth/me")) return Response.json(hostProfile);
+      if (path.endsWith("/tasks")) return Response.json(emptyQueue);
+      return Response.json(savedSession);
+    }),
+  );
+  const router = createMemoryRouter(routes, {
+    initialEntries: [paths.home, sessionPath],
+  });
+  const { Wrapper } = providers();
+  render(
+    <Wrapper>
+      <RouterProvider router={router} />
+    </Wrapper>,
+  );
+  fireEvent.click(
+    await screen.findByRole("link", { name: "Создать другую сессию" }),
+  );
+  fireEvent.click(await screen.findByRole("link", { name: /Назад/ }));
+  await waitFor(() => expect(router.state.location.pathname).toBe(sessionPath));
+  await act(async () => {
+    await router.navigate(-1);
+  });
+  expect(router.state.location.pathname).toBe(paths.home);
   router.dispose();
 });
 

@@ -59,7 +59,12 @@ function RootLayout() {
                   </Link>
                 )}
                 {location.pathname !== paths.newSession && (
-                  <Link to={paths.newSession} className="btn btn--primary" style={{ fontSize: "0.875rem" }}>
+                  <Link
+                    to={paths.newSession}
+                    state={isHomePage ? { appReturnTo: paths.home } : undefined}
+                    className="btn btn--primary"
+                    style={{ fontSize: "0.875rem" }}
+                  >
                     Создать сессию
                   </Link>
                 )}
