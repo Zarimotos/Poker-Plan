@@ -3,13 +3,16 @@ import type { RoomSnapshot } from "../api/collaboration/room";
 type Task = NonNullable<RoomSnapshot["currentTask"]>;
 
 export function TaskDetails({ task }: { task: Task }) {
-  const attributes = [
+  const standardAttributes = [
     ["Приоритет", task.priority],
     ["Примечания", task.notes],
     ["Теги", task.tags.join(", ")],
     ["YouTrack", task.youtrackUrl],
-    ...Object.entries(task.attributes),
   ].filter(([, value]) => value !== null && value !== "");
+  const attributes = [
+    ...standardAttributes,
+    ...Object.entries(task.attributes),
+  ];
   const link = /^https?:\/\//i.test(task.youtrackUrl ?? "")
     ? task.youtrackUrl
     : null;
@@ -30,7 +33,7 @@ export function TaskDetails({ task }: { task: Task }) {
                     {link}
                   </a>
                 ) : (
-                  value
+                  value || "—"
                 )}
               </dd>
             </div>

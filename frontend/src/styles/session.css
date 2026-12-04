@@ -296,6 +296,13 @@ input[type="file"]::file-selector-button {
 
 .data-table th {
   background: var(--bg-muted);
+  white-space: nowrap;
+}
+
+.report-code {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 0.6875rem;
 }
 
 .data-table td a {

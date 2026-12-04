@@ -51,7 +51,6 @@ function Report({ report }: { report: HistoryReport }) {
               <tr>
                 <th>Строка</th>
                 <th>Поле</th>
-                <th>Код</th>
                 <th>Сообщение</th>
               </tr>
             </thead>
@@ -59,8 +58,10 @@ function Report({ report }: { report: HistoryReport }) {
               {report.errors.map((row, index) => (
                 <tr key={index}>
                   <td>{row.rowNumber}</td>
-                  <td>{row.field}</td>
-                  <td>{row.code}</td>
+                  <td>
+                    {row.field}
+                    <code className="report-code">{row.code}</code>
+                  </td>
                   <td>{row.message}</td>
                 </tr>
               ))}
