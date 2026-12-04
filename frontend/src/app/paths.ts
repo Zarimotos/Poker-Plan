@@ -27,19 +27,19 @@ export function safeHostReturnTo(value: string | null): string {
     return paths.newSession;
   try {
     const url = new URL(value, appOrigin);
-    const match =
-      /^\/(?:t1\/)?sessions\/([^/]+)(?:\/(estimate|summary))?\/?$/i.exec(
-        url.pathname,
-      );
+    const pathname = url.pathname
+      .replace(/\/+$/, "")
+      .replace(/^\/t1(?=\/sessions\/)/i, "");
+    const match = /^\/sessions\/([^/]+)(?:\/(estimate|summary))?$/.exec(
+      pathname,
+    );
     if (
       url.origin === appOrigin &&
-      (url.pathname === paths.sessionList ||
-        (match &&
-          ((sessionIdSchema.safeParse(match[1]).success &&
-            (!url.pathname.toLowerCase().startsWith("/t1/") || !match[2])) ||
-            url.pathname === paths.newSession)))
+      (pathname === paths.sessionList ||
+        pathname === paths.newSession ||
+        (match && sessionIdSchema.safeParse(match[1]).success))
     ) {
-      return `${url.pathname}${url.search}${url.hash}`;
+      return `${pathname}${url.search}${url.hash}`;
     }
   } catch {
     // A malformed return URL falls back to the session form.

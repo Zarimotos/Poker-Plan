@@ -29,13 +29,7 @@ export function RequireHost() {
     return (
       <Navigate
         replace
-        to={authPath(
-          location.pathname.startsWith("/t1/") ||
-            location.pathname === paths.sessionList
-            ? paths.t1Login
-            : paths.login,
-          returnTo,
-        )}
+        to={authPath(paths.login, returnTo)}
         state={location.state}
       />
     );

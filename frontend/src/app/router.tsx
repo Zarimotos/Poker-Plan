@@ -1,15 +1,18 @@
-import { Link, Outlet, useLocation, useNavigation } from "react-router";
+import {
+  Link,
+  Navigate,
+  Outlet,
+  useLocation,
+  useNavigation,
+  useSearchParams,
+} from "react-router";
 import type { RouteObject } from "react-router";
 import { CreateSessionPage, HostSessionPage } from "../pages/session-pages";
 import { HomePage, LoginPage, RegisterPage } from "../pages/entry-pages";
-import { paths } from "./paths";
+import { authPath, paths } from "./paths";
 import { RequireHost } from "./protected-route";
 import { useAuth } from "../hooks/auth/useAuth";
-import {
-  TechnicalAuth,
-  TechnicalHome,
-  TechnicalJoin,
-} from "../technical/entry";
+import { TechnicalHome, TechnicalJoin } from "../technical/entry";
 import { TechnicalRoom } from "../technical/room";
 import { TechnicalSessions } from "../technical/sessions";
 import "../technical/technical.css";
@@ -19,6 +22,7 @@ function RootLayout() {
   const location = useLocation();
   const auth = useAuth();
   const isHomePage = location.pathname === paths.home;
+  const isGuest = /^\/(?:join|rooms)(?:\/|$)/i.test(location.pathname);
 
   return (
     <>
@@ -47,7 +51,7 @@ function RootLayout() {
           <div
             style={{ display: "flex", alignItems: "center", gap: "0.625rem" }}
           >
-            {auth.status === "authenticated" && auth.user ? (
+            {isGuest ? null : auth.status === "authenticated" && auth.user ? (
               <>
                 <Link to={paths.sessionList} className="btn btn--ghost">
                   Сессии
@@ -80,16 +84,16 @@ function RootLayout() {
                     Войти по коду
                   </Link>
                 )}
-                {location.pathname !== paths.newSession && (
-                  <Link
-                    to={paths.newSession}
-                    state={isHomePage ? { appReturnTo: paths.home } : undefined}
-                    className="btn btn--primary"
-                    style={{ fontSize: "0.875rem" }}
-                  >
-                    Создать сессию
-                  </Link>
-                )}
+                {location.pathname !== paths.login &&
+                  location.pathname !== paths.register && (
+                    <Link
+                      to={authPath(paths.login, paths.sessionList)}
+                      className="btn btn--primary"
+                      style={{ fontSize: "0.875rem" }}
+                    >
+                      Вход ведущего
+                    </Link>
+                  )}
               </>
             )}
           </div>
@@ -103,6 +107,19 @@ function RootLayout() {
       )}
       <Outlet />
     </>
+  );
+}
+
+function LegacyAuth({ register = false }: { register?: boolean }) {
+  const [params] = useSearchParams();
+  return (
+    <Navigate
+      replace
+      to={authPath(
+        register ? paths.register : paths.login,
+        params.get("returnTo") ?? paths.sessionList,
+      )}
+    />
   );
 }
 
@@ -156,10 +173,10 @@ export const routes: RouteObject[] = [
         children: [{ index: true, element: <TechnicalSessions /> }],
       },
       { path: paths.t1, element: <TechnicalHome /> },
-      { path: paths.t1Login, element: <TechnicalAuth key="login" /> },
+      { path: paths.t1Login, element: <LegacyAuth /> },
       {
         path: paths.t1Register,
-        element: <TechnicalAuth key="register" register />,
+        element: <LegacyAuth register />,
       },
       {
         path: "/rooms/:sessionId",

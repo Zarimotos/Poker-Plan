@@ -511,6 +511,12 @@ it.each([
   expect(safeHostReturnTo(value)).toBe(paths.newSession),
 );
 
+it("сохраняет список с завершающим слешем и его фильтр после входа", () => {
+  expect(safeHostReturnTo("/sessions/?status=completed#list")).toBe(
+    "/sessions?status=completed#list",
+  );
+});
+
 it.each([403, 404])(
   "скрывает снимок после %s, даже при следующей сетевой ошибке, и восстанавливается после успеха",
   async (status) => {

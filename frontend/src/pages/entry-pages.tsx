@@ -14,7 +14,21 @@ import { useAppReturn } from "../app/useAppReturn";
 import { useAuth } from "../hooks/auth/useAuth";
 import type { LoginInput, RegisterInput } from "../hooks/auth/useAuth";
 
-const DEMO_CARDS = ["0", "½", "1", "2", "3", "5", "8", "13", "20", "40", "100", "?", "☕"];
+const DEMO_CARDS = [
+  "0",
+  "½",
+  "1",
+  "2",
+  "3",
+  "5",
+  "8",
+  "13",
+  "20",
+  "40",
+  "100",
+  "?",
+  "☕",
+];
 
 export function HomePage() {
   const navigate = useNavigate();
@@ -23,14 +37,21 @@ export function HomePage() {
   const [showHistoryHints, setShowHistoryHints] = useState(true);
 
   const handleCodeChange = (raw: string) => {
-    const clean = raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
-    setInviteCode(clean.length > 3 ? `${clean.slice(0, 3)}-${clean.slice(3)}` : clean);
+    const clean = raw
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 6);
+    setInviteCode(
+      clean.length > 3 ? `${clean.slice(0, 3)}-${clean.slice(3)}` : clean,
+    );
   };
 
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = inviteCode.trim();
-    void navigate(clean ? `${paths.join}/${encodeURIComponent(clean)}` : paths.join);
+    void navigate(
+      clean ? `${paths.join}/${encodeURIComponent(clean)}` : paths.join,
+    );
   };
 
   return (
@@ -46,8 +67,8 @@ export function HomePage() {
           </h1>
           <p className="landing-hero__desc">
             Ведущий создаёт сессию и делится ссылкой. Команда голосует картами
-            story points, а рядом с задачей появляются похожие задачи, которые вы
-            уже оценивали.
+            story points, а рядом с задачей появляются похожие задачи, которые
+            вы уже оценивали.
           </p>
 
           <Link
@@ -86,8 +107,20 @@ export function HomePage() {
           <div className="demo-board">
             <div className="demo-board__top">
               <span>Спринт #14 · Задача 3 из 12</span>
-              <span className="demo-timer" style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
-                <img src="/icons/timer-green.svg" alt="" width={13} height={13} />
+              <span
+                className="demo-timer"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "0.3rem",
+                }}
+              >
+                <img
+                  src="/icons/timer-green.svg"
+                  alt=""
+                  width={13}
+                  height={13}
+                />
                 <span>04:12</span>
               </span>
             </div>
@@ -112,13 +145,36 @@ export function HomePage() {
               </div>
 
               <div className="demo-task-card">
-                <div style={{ display: "flex", gap: "0.4rem", marginBottom: "0.4rem", fontSize: "0.68rem" }}>
-                  <span style={{ background: "#fef2f2", color: "#dc2626", padding: "0.1rem 0.4rem", borderRadius: "4px", fontWeight: 700 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "0.4rem",
+                    marginBottom: "0.4rem",
+                    fontSize: "0.68rem",
+                  }}
+                >
+                  <span
+                    style={{
+                      background: "#fef2f2",
+                      color: "#dc2626",
+                      padding: "0.1rem 0.4rem",
+                      borderRadius: "4px",
+                      fontWeight: 700,
+                    }}
+                  >
                     High
                   </span>
-                  <span style={{ color: "#71717a", fontFamily: "monospace" }}>YT-1482</span>
+                  <span style={{ color: "#71717a", fontFamily: "monospace" }}>
+                    YT-1482
+                  </span>
                 </div>
-                <strong style={{ display: "block", fontSize: "0.8125rem", marginBottom: "0.35rem" }}>
+                <strong
+                  style={{
+                    display: "block",
+                    fontSize: "0.8125rem",
+                    marginBottom: "0.35rem",
+                  }}
+                >
                   Пользователь не может войти после смены пароля
                 </strong>
                 <p style={{ margin: 0, color: "#52525b", lineHeight: 1.4 }}>
@@ -147,7 +203,9 @@ export function HomePage() {
             </div>
 
             <div className="demo-voters">
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+              <div
+                style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}
+              >
                 <span className="demo-voter-chip">
                   <span className="demo-voter-avatar">АС</span>
                   <span>Аня</span>
@@ -163,19 +221,32 @@ export function HomePage() {
                   <span>Виктор</span>
                   <span style={{ color: "#a1a1aa" }}>думает…</span>
                 </span>
-                <span className="demo-voter-chip" style={{ border: "1px solid #d9531e" }}>
-                  <span className="demo-voter-avatar" style={{ background: "#d9531e" }}>ВЫ</span>
+                <span
+                  className="demo-voter-chip"
+                  style={{ border: "1px solid #d9531e" }}
+                >
+                  <span
+                    className="demo-voter-avatar"
+                    style={{ background: "#d9531e" }}
+                  >
+                    ВЫ
+                  </span>
                   <span>Вы</span>
                   <span
-                  className="demo-voter-score"
-                  style={{ display: "inline-flex", alignItems: "center" }}
-                >
-                  {selectedCard === "☕" ? (
-                    <img src="/icons/coffee.svg" alt="Кофе" width={13} height={13} />
-                  ) : (
-                    selectedCard
-                  )}
-                </span>
+                    className="demo-voter-score"
+                    style={{ display: "inline-flex", alignItems: "center" }}
+                  >
+                    {selectedCard === "☕" ? (
+                      <img
+                        src="/icons/coffee.svg"
+                        alt="Кофе"
+                        width={13}
+                        height={13}
+                      />
+                    ) : (
+                      selectedCard
+                    )}
+                  </span>
                 </span>
               </div>
               <span style={{ color: "#a1a1aa" }}>3 из 4 проголосовали</span>
@@ -194,7 +265,12 @@ export function HomePage() {
                   }
                 >
                   {card === "☕" ? (
-                    <img src="/icons/coffee.svg" alt="Кофе" width={14} height={14} />
+                    <img
+                      src="/icons/coffee.svg"
+                      alt="Кофе"
+                      width={14}
+                      height={14}
+                    />
                   ) : (
                     card
                   )}
@@ -203,7 +279,14 @@ export function HomePage() {
             </div>
           </div>
 
-          <p style={{ textAlign: "center", fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "0.625rem" }}>
+          <p
+            style={{
+              textAlign: "center",
+              fontSize: "0.75rem",
+              color: "var(--text-muted)",
+              marginTop: "0.625rem",
+            }}
+          >
             Нажмите на карту — так выглядит голосование
           </p>
         </div>
@@ -255,8 +338,8 @@ export function HomePage() {
             <div className="step-card__num">2</div>
             <h3 className="step-card__title">Загрузите задачи</h3>
             <p className="step-card__text">
-              CSV по шаблону или задачи из YouTrack. Новую задачу можно
-              добавить прямо во время сессии.
+              CSV по шаблону или задачи из YouTrack. Новую задачу можно добавить
+              прямо во время сессии.
             </p>
           </div>
           <div className="step-card">
@@ -320,15 +403,34 @@ export function HomePage() {
               <div className="history-row">
                 <div className="history-sp">5</div>
                 <div style={{ flex: 1 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.8125rem", fontWeight: 700 }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      fontSize: "0.8125rem",
+                      fontWeight: 700,
+                    }}
+                  >
                     <span>Ошибка входа через SSO после обновления</span>
                     <span style={{ color: "#10b981" }}>91%</span>
                   </div>
-                  <p style={{ margin: "0.2rem 0", fontSize: "0.75rem", color: "var(--text-secondary)" }}>
+                  <p
+                    style={{
+                      margin: "0.2rem 0",
+                      fontSize: "0.75rem",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
                     Токен не обновлялся при смене учётных данных, помогал только
                     выход со всех устройств.
                   </p>
-                  <span style={{ fontSize: "0.7rem", color: "var(--primary)", fontFamily: "monospace" }}>
+                  <span
+                    style={{
+                      fontSize: "0.7rem",
+                      color: "var(--primary)",
+                      fontFamily: "monospace",
+                    }}
+                  >
                     YT-1412 ↗
                   </span>
                 </div>
@@ -337,15 +439,34 @@ export function HomePage() {
               <div className="history-row">
                 <div className="history-sp">3</div>
                 <div style={{ flex: 1 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.8125rem", fontWeight: 700 }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      fontSize: "0.8125rem",
+                      fontWeight: 700,
+                    }}
+                  >
                     <span>Сброс пароля по e-mail</span>
                     <span style={{ color: "#10b981" }}>78%</span>
                   </div>
-                  <p style={{ margin: "0.2rem 0", fontSize: "0.75rem", color: "var(--text-secondary)" }}>
+                  <p
+                    style={{
+                      margin: "0.2rem 0",
+                      fontSize: "0.75rem",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
                     Ссылка из письма вела на устаревшую форму, поправили роут и
                     срок жизни токена.
                   </p>
-                  <span style={{ fontSize: "0.7rem", color: "var(--primary)", fontFamily: "monospace" }}>
+                  <span
+                    style={{
+                      fontSize: "0.7rem",
+                      color: "var(--primary)",
+                      fontFamily: "monospace",
+                    }}
+                  >
                     YT-1389 ↗
                   </span>
                 </div>
@@ -354,22 +475,44 @@ export function HomePage() {
               <div className="history-row">
                 <div className="history-sp">8</div>
                 <div style={{ flex: 1 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.8125rem", fontWeight: 700 }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      fontSize: "0.8125rem",
+                      fontWeight: 700,
+                    }}
+                  >
                     <span>Сессия слетает на мобильных</span>
                     <span style={{ color: "var(--text-muted)" }}>74%</span>
                   </div>
-                  <p style={{ margin: "0.2rem 0", fontSize: "0.75rem", color: "var(--text-secondary)" }}>
+                  <p
+                    style={{
+                      margin: "0.2rem 0",
+                      fontSize: "0.75rem",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
                     Cookie с атрибутом SameSite не сохранялись в Safari на iOS
                     при переходе по внешней ссылке.
                   </p>
-                  <span style={{ fontSize: "0.7rem", color: "var(--primary)", fontFamily: "monospace" }}>
+                  <span
+                    style={{
+                      fontSize: "0.7rem",
+                      color: "var(--primary)",
+                      fontFamily: "monospace",
+                    }}
+                  >
                     YT-1341 ↗
                   </span>
                 </div>
               </div>
             </div>
           ) : (
-            <p className="form-hint" style={{ textAlign: "center", padding: "1.5rem 0" }}>
+            <p
+              className="form-hint"
+              style={{ textAlign: "center", padding: "1.5rem 0" }}
+            >
               Подсказки скрыты — команда оценивает задачу вслепую
             </p>
           )}
@@ -387,25 +530,48 @@ export function HomePage() {
         <div className="discussion-grid">
           <div className="chart-card">
             <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
-              <span className="badge badge--pill"><strong>8</strong> Аня</span>
-              <span className="badge badge--primary"><strong>8</strong> Борис</span>
-              <span className="badge badge--pill"><strong>5</strong> Виктор</span>
-              <span className="badge badge--pill"><strong>5</strong> Ведущий</span>
+              <span className="badge badge--pill">
+                <strong>8</strong> Аня
+              </span>
+              <span className="badge badge--primary">
+                <strong>8</strong> Борис
+              </span>
+              <span className="badge badge--pill">
+                <strong>5</strong> Виктор
+              </span>
+              <span className="badge badge--pill">
+                <strong>5</strong> Ведущий
+              </span>
             </div>
 
             <div className="chart-bars">
-              <div className="chart-col"><span>1</span></div>
-              <div className="chart-col"><span>2</span></div>
-              <div className="chart-col"><span>3</span></div>
               <div className="chart-col">
-                <div className="chart-bar" style={{ height: "72px" }}>2</div>
+                <span>1</span>
+              </div>
+              <div className="chart-col">
+                <span>2</span>
+              </div>
+              <div className="chart-col">
+                <span>3</span>
+              </div>
+              <div className="chart-col">
+                <div className="chart-bar" style={{ height: "72px" }}>
+                  2
+                </div>
                 <span>5</span>
               </div>
               <div className="chart-col">
-                <div className="chart-bar chart-bar--accent" style={{ height: "42px" }}>1</div>
+                <div
+                  className="chart-bar chart-bar--accent"
+                  style={{ height: "42px" }}
+                >
+                  1
+                </div>
                 <span>8</span>
               </div>
-              <div className="chart-col"><span>13</span></div>
+              <div className="chart-col">
+                <span>13</span>
+              </div>
             </div>
           </div>
 
@@ -429,8 +595,24 @@ export function HomePage() {
               </div>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", marginTop: "0.25rem" }}>
-              <div style={{ background: "#27272a", padding: "0.55rem 0.875rem", borderRadius: "10px", fontWeight: 700, flex: 1 }}>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "0.75rem",
+                marginTop: "0.25rem",
+              }}
+            >
+              <div
+                style={{
+                  background: "#27272a",
+                  padding: "0.55rem 0.875rem",
+                  borderRadius: "10px",
+                  fontWeight: 700,
+                  flex: 1,
+                }}
+              >
                 5 SP
               </div>
               <Link
@@ -438,7 +620,7 @@ export function HomePage() {
                 state={{ appReturnTo: paths.home }}
                 className="btn btn--primary"
               >
-                Зафиксировать
+                Создать сессию
               </Link>
             </div>
           </div>
@@ -463,7 +645,11 @@ export function HomePage() {
           <Link
             to={paths.join}
             className="btn"
-            style={{ background: "transparent", borderColor: "#52525b", color: "#ffffff" }}
+            style={{
+              background: "transparent",
+              borderColor: "#52525b",
+              color: "#ffffff",
+            }}
           >
             У меня есть код
           </Link>
@@ -471,12 +657,12 @@ export function HomePage() {
       </section>
 
       <footer className="app-footer">
-      <div className="app-footer__inner">
-        <span className="app-brand" style={{ fontSize: "0.9375rem" }}>
-          <img src="/logo.svg" alt="" width={22} height={22} />
-          <span>Planning Poker AI</span>
-        </span>
-        <a
+        <div className="app-footer__inner">
+          <span className="app-brand" style={{ fontSize: "0.9375rem" }}>
+            <img src="/logo.svg" alt="" width={22} height={22} />
+            <span>Planning Poker AI</span>
+          </span>
+          <a
             href="https://github.com/Zarimotos/Poker-Plan"
             target="_blank"
             rel="noreferrer"
@@ -484,8 +670,8 @@ export function HomePage() {
           >
             github.com/Zarimotos/Poker-Plan
           </a>
-      </div>
-    </footer>
+        </div>
+      </footer>
     </main>
   );
 }
@@ -510,15 +696,22 @@ export function LoginPage() {
   return (
     <main className="page-container page-container--narrow">
       <div className="card">
-        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "1rem" }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "0.5rem",
+            marginBottom: "1rem",
+          }}
+        >
           <img src="/logo.svg" alt="" width={24} height={24} />
           <span className="badge badge--primary">Кабинет ведущего</span>
         </div>
 
         <h1 className="page-title">Вход ведущего</h1>
         <p className="page-subtitle">
-          Войдите в аккаунт, чтобы создать сессию, загрузить задачи и
-          провести оценку.
+          Войдите в аккаунт, чтобы создать сессию, загрузить задачи и провести
+          оценку.
         </p>
 
         <form onSubmit={(event) => void submit(event)}>
@@ -612,15 +805,22 @@ export function RegisterPage() {
   return (
     <main className="page-container page-container--narrow">
       <div className="card">
-        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "1rem" }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "0.5rem",
+            marginBottom: "1rem",
+          }}
+        >
           <img src="/logo.svg" alt="" width={24} height={24} />
           <span className="badge badge--primary">Регистрация Host</span>
         </div>
 
         <h1 className="page-title">Регистрация ведущего</h1>
         <p className="page-subtitle">
-          Аккаунт нужен только ведущему сессии. Участники подключаются по
-          коду без регистрации.
+          Аккаунт нужен только ведущему сессии. Участники подключаются по коду
+          без регистрации.
         </p>
 
         <form onSubmit={(event) => void submit(event)}>
@@ -704,7 +904,10 @@ export function JoinPage() {
   return (
     <main className="page-container page-container--narrow">
       <div className="card">
-        <span className="badge badge--success" style={{ marginBottom: "0.75rem" }}>
+        <span
+          className="badge badge--success"
+          style={{ marginBottom: "0.75rem" }}
+        >
           Гостевой вход
         </span>
         <h1 className="page-title">Подключение участника</h1>
