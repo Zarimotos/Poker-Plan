@@ -83,7 +83,8 @@ function Room({
   const room = useRoom(sessionId, role);
   const commands = useRoomCommands(room);
   const [params] = useSearchParams();
-  const summary = initialSummary || params.get("view") === "summary";
+  const summary =
+    role === "HOST" && (initialSummary || params.get("view") === "summary");
   const snapshot = room.snapshot;
   const legacyDestination =
     snapshot?.status === "IN_PROGRESS"

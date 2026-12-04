@@ -12,7 +12,8 @@ import { HomePage, LoginPage, RegisterPage } from "../pages/entry-pages";
 import { authPath, paths } from "./paths";
 import { RequireHost } from "./protected-route";
 import { useAuth } from "../hooks/auth/useAuth";
-import { TechnicalHome, TechnicalJoin } from "../technical/entry";
+import { TechnicalHome } from "../technical/entry";
+import { JoinPage } from "../pages/join-page";
 import { TechnicalRoom } from "../technical/room";
 import { TechnicalSessions } from "../technical/sessions";
 import "../technical/technical.css";
@@ -149,7 +150,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <HomePage /> },
       { path: paths.login, element: <LoginPage /> },
       { path: paths.register, element: <RegisterPage /> },
-      { path: "/join/:inviteCode?", element: <TechnicalJoin /> },
+      { path: "/join/:inviteCode?", element: <JoinPage /> },
       {
         element: <RequireHost />,
         children: [

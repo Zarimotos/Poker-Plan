@@ -5,7 +5,6 @@ import {
   Navigate,
   useLocation,
   useNavigate,
-  useParams,
   useSearchParams,
 } from "react-router";
 import { authPath, paths, safeHostReturnTo } from "../app/paths";
@@ -39,7 +38,7 @@ export function HomePage() {
   const handleCodeChange = (raw: string) => {
     const clean = raw
       .toUpperCase()
-      .replace(/[^A-Z0-9]/g, "")
+      .replace(/[^A-Z]/g, "")
       .slice(0, 6);
     setInviteCode(
       clean.length > 3 ? `${clean.slice(0, 3)}-${clean.slice(3)}` : clean,
@@ -97,7 +96,7 @@ export function HomePage() {
                 </button>
               </div>
               <span className="form-hint">
-                6 символов: латинские буквы и цифры. Код даёт ведущий.
+                Шесть латинских букв. Код даёт ведущий.
               </span>
             </label>
           </form>
@@ -894,45 +893,6 @@ export function RegisterPage() {
         <div className="auth-footer">
           Уже есть аккаунт? <Link {...returnToLogin.linkProps}>Войти</Link>
         </div>
-      </div>
-    </main>
-  );
-}
-
-export function JoinPage() {
-  const { inviteCode } = useParams();
-  return (
-    <main className="page-container page-container--narrow">
-      <div className="card">
-        <span
-          className="badge badge--success"
-          style={{ marginBottom: "0.75rem" }}
-        >
-          Гостевой вход
-        </span>
-        <h1 className="page-title">Подключение участника</h1>
-        {inviteCode && (
-          <p
-            style={{
-              padding: "0.75rem 1rem",
-              background: "var(--primary-soft)",
-              color: "var(--primary)",
-              borderRadius: "var(--radius-md)",
-              fontWeight: 600,
-              fontFamily: "monospace",
-              fontSize: "1.05rem",
-            }}
-          >
-            Код приглашения: {inviteCode}
-          </p>
-        )}
-        <p className="page-subtitle">
-          Подключение станет доступно после интеграции серверного API для
-          участников.
-        </p>
-        <Link to={paths.home} className="btn btn--secondary btn--full">
-          На главную
-        </Link>
       </div>
     </main>
   );

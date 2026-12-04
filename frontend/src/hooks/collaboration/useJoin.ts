@@ -38,7 +38,8 @@ export function useJoin() {
     recoveryName: attempt?.displayName,
     async lookup(value: string) {
       join.reset();
-      await preview.mutateAsync(value);
+      const result = await preview.mutateAsync(value);
+      return existingGuest(result.inviteToken)?.sessionId;
     },
     resetPreview() {
       preview.reset();
