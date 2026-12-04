@@ -7,7 +7,7 @@
 1. Запустите API и PostgreSQL по инструкции backend. Для отдельной базы укажите её connection string и настройте применение миграций. [Backend README](../../backend/README.md)
 2. В `frontend` выполните `npm ci`, затем `npm run dev`. По умолчанию Vite использует `http://localhost:5173`, API — `http://localhost:5168/api/v1`. При другом адресе используйте `VITE_API_BASE_URL` и добавьте frontend origin в CORS backend.
 3. Откройте `/t1`. На этой странице есть вход и регистрация Host, список сессий и вход Participant. Для гостевых проверок используйте отдельные контексты браузера.
-4. Для Playwright на работающем окружении задайте `POKER_T1_FRONTEND` с адресом frontend и запустите `npm run test:e2e`. По умолчанию тест использует `http://localhost:5174` и установленный Edge. Для установленного Chrome можно задать `POKER_T1_BROWSER=chrome`. Прогон создаёт тестовый аккаунт и сессию в выбранной базе.
+4. Для Playwright на работающем окружении задайте `POKER_T1_FRONTEND` с адресом frontend и запустите `npm run test:e2e`. По умолчанию тест использует `http://localhost:5173` и установленный Edge. Для установленного Chrome можно задать `POKER_T1_BROWSER=chrome`. Прогон создаёт тестовый аккаунт и сессию в выбранной базе.
 
 T1 находится в `src/technical/`. Хост открывает `/sessions` и `/t1/sessions/:sessionId`, участник — `/join`, `/join/:inviteCode` и `/rooms/:sessionId`. Маршруты `/sessions/:sessionId/estimate` и `/sessions/:sessionId/summary` используют общую комнату и сводку. Существующее лобби ведёт в T1 для действий по подготовке и приглашениям. [Маршруты](../src/app/router.tsx)
 

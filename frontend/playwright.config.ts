@@ -8,7 +8,7 @@ export default defineConfig({
   workers: 1,
   reporter: "line",
   use: {
-    baseURL: process.env.POKER_T1_FRONTEND ?? "http://localhost:5174",
+    baseURL: process.env.POKER_T1_FRONTEND ?? "http://localhost:5173",
     channel: process.env.POKER_T1_BROWSER ?? "msedge",
     actionTimeout: 15_000,
   },
