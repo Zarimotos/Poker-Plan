@@ -1,11 +1,19 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import type { PropsWithChildren } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createQueryClient } from "../src/app/query-client";
 import { AuthProvider } from "../src/hooks/auth/AuthProvider";
 import { writeHostCredentials } from "../src/hooks/auth/host-session-storage";
 import { useRoom } from "../src/hooks/collaboration/useRoom";
+import { TaskDetails } from "../src/pages/task-details";
 import type { RoomContract } from "../src/hooks/collaboration/useRoom";
 import {
   useHistory,
@@ -45,6 +53,43 @@ vi.mock("../src/realtime/session-connection", () => ({
 }));
 
 const id = preparingRoom.sessionId;
+
+it.each([votingRoom, guestVotedRoom])(
+  "renders long task fields for $role",
+  (room) => {
+    const title = "Заголовок".repeat(19);
+    const description = "Описание ".repeat(70).trim();
+    const label = "ДополнительноеПоле".repeat(8);
+    const value = "ДлинноеЗначение".repeat(50);
+    render(
+      <TaskDetails
+        task={{
+          ...room.currentTask!,
+          title,
+          description,
+          priority: "Высокий",
+          notes: "Согласовать",
+          tags: ["frontend", "mvp"],
+          youtrackUrl: "https://example.test/task",
+          attributes: { [label]: value },
+        }}
+      />,
+    );
+    expect(screen.getByRole("heading").textContent).toContain(title);
+    for (const text of [
+      description,
+      label,
+      value,
+      "Высокий",
+      "Согласовать",
+      "frontend, mvp",
+    ])
+      expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.getByRole("link").getAttribute("href")).toBe(
+      "https://example.test/task",
+    );
+  },
+);
 
 it.each(["session", "actor"])(
   "scopes late resource mutations to the original %s",

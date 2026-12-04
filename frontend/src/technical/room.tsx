@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import type { RoomRole, RoomSnapshot } from "../api/collaboration/room";
 import { paths } from "../app/paths";
+import { TaskDetails } from "../pages/task-details";
 import { useAppReturn } from "../app/useAppReturn";
 import { useAuth } from "../hooks/auth/useAuth";
 import { useRoom } from "../hooks/collaboration/useRoom";
@@ -196,13 +197,7 @@ function Room({
               {snapshot.currentTask && (
                 <section>
                   <h2>Текущая задача</h2>
-                  <h3>
-                    {snapshot.currentTask.externalId} ·{" "}
-                    {snapshot.currentTask.title}
-                  </h3>
-                  {snapshot.currentTask.description && (
-                    <p>{snapshot.currentTask.description}</p>
-                  )}
+                  <TaskDetails task={snapshot.currentTask} />
                   <SimilarPanel room={room} />
                   {!snapshot.round && role === "HOST" && (
                     <button

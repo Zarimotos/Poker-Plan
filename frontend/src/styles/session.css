@@ -161,3 +161,26 @@
   font-size: 0.875rem;
 }
 
+.task-details {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.task-details p,
+.task-details dd {
+  white-space: pre-wrap;
+}
+
+.task-details .task-details__attributes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem 1.25rem;
+}
+
+.task-details dt {
+  font-weight: 600;
+}
+
+.task-details dd {
+  margin: 0;
+}
