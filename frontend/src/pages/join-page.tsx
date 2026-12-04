@@ -21,7 +21,8 @@ export function JoinPage() {
 function JoinForm({ invitation }: { invitation?: string }) {
   const navigate = useNavigate();
   const join = useJoin();
-  const isLink = !!(invitation && parseInvitation(invitation)?.inviteToken);
+  const currentInvitation = parseInvitation(invitation ?? "");
+  const isLink = !!currentInvitation?.inviteToken;
   const codeForm = useForm<{ code: string }>({
     defaultValues: { code: invitation ?? "" },
   });
@@ -48,6 +49,18 @@ function JoinForm({ invitation }: { invitation?: string }) {
     return enter(existing ? Promise.resolve(existing) : join.lookup(value));
   }
 
+  async function submitCode(code: string) {
+    const parsed = parseInvitation(code);
+    const normalized = parsed?.inviteCode ?? parsed?.inviteToken;
+    if (normalized && normalized !== currentInvitation?.inviteCode) {
+      await navigate(`${paths.join}/${encodeURIComponent(normalized)}`, {
+        replace: true,
+      });
+      return;
+    }
+    await lookup(code);
+  }
+
   useEffect(() => {
     if (!invitation || started.current) return;
     started.current = true;
@@ -63,9 +76,9 @@ function JoinForm({ invitation }: { invitation?: string }) {
         ) : (
           <form
             onSubmit={(event) =>
-              void codeForm.handleSubmit(({ code }) => run(() => lookup(code)))(
-                event,
-              )
+              void codeForm.handleSubmit(({ code }) =>
+                run(() => submitCode(code)),
+              )(event)
             }
           >
             <label className="form-field">
