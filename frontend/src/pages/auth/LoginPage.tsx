@@ -1,0 +1,104 @@
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { Link, Navigate, useSearchParams } from "react-router";
+import { authPath, paths, safeHostReturnTo } from "../../app/paths";
+import { useAuth } from "../../hooks/auth/useAuth";
+import type { LoginInput } from "../../hooks/auth/useAuth";
+
+export function LoginPage() {
+  const auth = useAuth();
+  const { register, handleSubmit } = useForm<LoginInput>();
+  const [params] = useSearchParams();
+  const [showPassword, setShowPassword] = useState(false);
+  const returnTo = safeHostReturnTo(params.get("returnTo"));
+
+  if (auth.status === "authenticated")
+    return <Navigate replace to={returnTo} />;
+
+  const submit = handleSubmit(async (values) => {
+    await auth.login(values).catch(() => {});
+  });
+
+  return (
+    <main className="page-container page-container--narrow">
+      <div className="card">
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "0.5rem",
+            marginBottom: "1rem",
+          }}
+        >
+          <img src="/logo.svg" alt="" width={24} height={24} />
+          <span className="badge badge--primary">Кабинет ведущего</span>
+        </div>
+
+        <h1 className="page-title">Вход ведущего</h1>
+        <p className="page-subtitle">
+          Войдите в аккаунт, чтобы создать сессию, загрузить задачи и провести
+          оценку.
+        </p>
+
+        <form onSubmit={(event) => void submit(event)}>
+          <fieldset
+            className="form-fieldset"
+            disabled={auth.loginState.isPending}
+          >
+            <label className="form-field">
+              Электронная почта
+              <input
+                className="form-input"
+                type="email"
+                autoComplete="email"
+                placeholder="host@company.ru"
+                required
+                {...register("email")}
+              />
+            </label>
+            <label className="form-field">
+              Пароль
+              <div className="password-wrap">
+                <input
+                  className="form-input"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  placeholder="Введите пароль"
+                  required
+                  {...register("password")}
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                >
+                  {showPassword ? "Скрыть" : "Показать"}
+                </button>
+              </div>
+            </label>
+            <button
+              type="submit"
+              className="btn btn--primary btn--full"
+              style={{ marginTop: "0.25rem" }}
+            >
+              Войти
+            </button>
+          </fieldset>
+        </form>
+
+        {auth.loginState.error && (
+          <p role="alert" className="alert alert--error">
+            {auth.loginState.error.message}
+          </p>
+        )}
+
+        <div className="auth-footer">
+          Ещё нет аккаунта ведущего?{" "}
+          <Link replace to={authPath(paths.register, returnTo)}>
+            Зарегистрироваться
+          </Link>
+        </div>
+      </div>
+    </main>
+  );
+}

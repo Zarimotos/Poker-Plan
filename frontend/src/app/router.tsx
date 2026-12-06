@@ -22,10 +22,8 @@ function RootLayout() {
       <header className="app-header">
         <div className="app-header__inner">
           <Link to={paths.home} className="app-brand">
-            <img src="/logo.svg" alt="Planning Poker AI" width={28} height={28} />
-            <span>
-              Planning Poker <span className="app-brand__ai">AI</span>
-            </span>
+            <img src="/logo.svg" alt="Planning Poker" width={28} height={28} />
+            <span>Planning Poker</span>
           </Link>
 
           {isHomePage && (
@@ -36,10 +34,17 @@ function RootLayout() {
             </nav>
           )}
 
-          <div style={{ display: "flex", alignItems: "center", gap: "0.625rem" }}>
+          <div
+            style={{ display: "flex", alignItems: "center", gap: "0.625rem" }}
+          >
             {auth.status === "authenticated" && auth.user ? (
               <>
-                <span style={{ fontSize: "0.875rem", color: "var(--text-secondary)" }}>
+                <span
+                  style={{
+                    fontSize: "0.875rem",
+                    color: "var(--text-secondary)",
+                  }}
+                >
                   {auth.user.displayName}
                 </span>
                 <button
@@ -54,7 +59,11 @@ function RootLayout() {
             ) : (
               <>
                 {location.pathname !== paths.join && (
-                  <Link to={paths.join} className="btn btn--ghost" style={{ fontSize: "0.875rem" }}>
+                  <Link
+                    to={paths.join}
+                    className="btn btn--ghost"
+                    style={{ fontSize: "0.875rem" }}
+                  >
                     Войти по коду
                   </Link>
                 )}

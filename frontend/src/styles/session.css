@@ -161,3 +161,74 @@
   font-size: 0.875rem;
 }
 
+/* Экран оценки задачи */
+.estimate-deck {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  margin: 1.25rem 0;
+}
+
+.sp-card {
+  min-width: 56px;
+  height: 76px;
+  padding: 0 0.75rem;
+  border-radius: var(--radius-md);
+  border: 1.5px solid #d4cec4;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 1.125rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    transform 0.12s,
+    border-color 0.12s,
+    background-color 0.12s;
+}
+
+.sp-card:hover:not(:disabled) {
+  border-color: var(--primary);
+  transform: translateY(-3px);
+}
+
+.sp-card:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sp-card--selected {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+  transform: translateY(-4px);
+}
+
+/* Экран итогов сессии */
+.summary-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.875rem;
+  margin-bottom: 1.5rem;
+}
+
+.metric-card {
+  background: var(--bg-page);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 1rem;
+}
+
+.metric-card__label {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-bottom: 0.25rem;
+}
+
+.metric-card__value {
+  font-size: 1.375rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}

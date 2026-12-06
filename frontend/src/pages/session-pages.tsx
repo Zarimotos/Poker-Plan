@@ -56,7 +56,9 @@ export function CreateSessionPage() {
       <div className="create-layout">
         <div className="card">
           <div style={{ marginBottom: "0.75rem" }}>
-            <span className="badge badge--primary">Шаг 1 из 2 · настройка сессии</span>
+            <span className="badge badge--primary">
+              Шаг 1 из 2 · настройка сессии
+            </span>
           </div>
           <h1 className="page-title">Создание сессии</h1>
           <p className="page-subtitle">
@@ -72,8 +74,8 @@ export function CreateSessionPage() {
                 {pendingCreation.name}
               </p>
               <p style={{ margin: "0 0 1rem", fontSize: "0.85rem" }}>
-                Сессия могла уже сохраниться на сервере. Повтор использует исходный
-                запрос.
+                Сессия могла уже сохраниться на сервере. Повтор использует
+                исходный запрос.
               </p>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
                 <button
@@ -96,9 +98,12 @@ export function CreateSessionPage() {
                   Отказаться от восстановления
                 </button>
               </div>
-              <p className="form-hint" style={{ marginTop: "0.75rem", color: "inherit" }}>
-                Отказ удалит запись о попытке из этой вкладки. Новое создание может
-                привести к появлению второй сессии.
+              <p
+                className="form-hint"
+                style={{ marginTop: "0.75rem", color: "inherit" }}
+              >
+                Отказ удалит запись о попытке из этой вкладки. Новое создание
+                может привести к появлению второй сессии.
               </p>
             </section>
           ) : (
@@ -116,7 +121,14 @@ export function CreateSessionPage() {
                   <span className="form-hint">От 1 до 100 символов</span>
                 </label>
 
-                <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem", marginTop: "0.5rem" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    gap: "0.75rem",
+                    marginTop: "0.5rem",
+                  }}
+                >
                   <Link {...back.linkProps} className="btn btn--ghost">
                     ← Назад
                   </Link>
@@ -142,15 +154,21 @@ export function CreateSessionPage() {
           <ol className="steps-list">
             <li className="steps-list__item">
               <span className="steps-list__num">1</span>
-              <span>Вы попадёте в лобби с очередью задач и статусом сессии.</span>
+              <span>
+                Вы попадёте в лобби с очередью задач и статусом сессии.
+              </span>
             </li>
             <li className="steps-list__item">
               <span className="steps-list__num">2</span>
-              <span>Загрузите задачи из CSV-файла и назначьте нужные колонки.</span>
+              <span>
+                Загрузите задачи из CSV-файла и назначьте нужные колонки.
+              </span>
             </li>
             <li className="steps-list__item">
               <span className="steps-list__num">3</span>
-              <span>Запустите оценку и зафиксируйте Story Points по каждой задаче.</span>
+              <span>
+                Запустите оценку и зафиксируйте Story Points по каждой задаче.
+              </span>
             </li>
           </ol>
           <div className="info-note">
@@ -202,7 +220,10 @@ export function HostSessionPage({
     <main className="page-container">
       <div className="card session-header">
         <div>
-          <span className="badge badge--primary" style={{ marginBottom: "0.5rem" }}>
+          <span
+            className="badge badge--primary"
+            style={{ marginBottom: "0.5rem" }}
+          >
             {view === "estimate"
               ? "Оценка"
               : view === "summary"
@@ -213,19 +234,38 @@ export function HostSessionPage({
             {data ? data.name : "Лобби ведущего"}
           </h1>
           {data && (
-            <p style={{ margin: 0, fontSize: "0.875rem", color: "var(--text-secondary)" }}>
+            <p
+              style={{
+                margin: 0,
+                fontSize: "0.875rem",
+                color: "var(--text-secondary)",
+              }}
+            >
               Статус: <strong>{statusLabels[data.status]}</strong>
             </p>
           )}
         </div>
 
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "1rem" }}>
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: "1rem",
+          }}
+        >
           {data && (
-            <div style={{ display: "flex", alignItems: "center", gap: "0.625rem" }}>
+            <div
+              style={{ display: "flex", alignItems: "center", gap: "0.625rem" }}
+            >
               <div className="avatar-circle">{hostInitials}</div>
               <div style={{ fontSize: "0.875rem", lineHeight: 1.3 }}>
                 <div style={{ fontWeight: 600 }}>{data.hostName}</div>
-                <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Ведущий</div>
+                <div
+                  style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}
+                >
+                  Ведущий
+                </div>
               </div>
             </div>
           )}
@@ -233,13 +273,21 @@ export function HostSessionPage({
           <div style={{ display: "flex", gap: "0.5rem" }}>
             <Link
               to={paths.newSession}
-              state={{ appReturnTo: location.pathname + location.search + location.hash }}
+              state={{
+                appReturnTo:
+                  location.pathname + location.search + location.hash,
+              }}
               className="btn btn--secondary"
               style={{ fontSize: "0.875rem" }}
             >
               Создать другую сессию
             </Link>
-            <button type="button" onClick={logout} className="btn btn--ghost" style={{ fontSize: "0.875rem" }}>
+            <button
+              type="button"
+              onClick={logout}
+              className="btn btn--ghost"
+              style={{ fontSize: "0.875rem" }}
+            >
               Выйти
             </button>
           </div>
