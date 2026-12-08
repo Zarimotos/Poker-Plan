@@ -200,6 +200,26 @@ function EstimateForm({
       <div role="group" aria-label="Оценка SP" className="estimate-deck">
         {choices.map((choice) => {
           const isSelected = selection === choice;
+          const isSending = isSelected && isPending;
+          const isAccepted = choices.length === 1 && isSelected && !isPending;
+          const isClosed = disabled && !isSending && !isAccepted;
+
+          let cardClass = "sp-card";
+          let statusLabel = "";
+
+          if (isSending) {
+            cardClass += " sp-card--sending";
+            statusLabel = "Отправка...";
+          } else if (isAccepted) {
+            cardClass += " sp-card--accepted";
+            statusLabel = "Принято";
+          } else if (isSelected) {
+            cardClass += " sp-card--selected";
+            statusLabel = "Выбрано";
+          } else if (isClosed) {
+            statusLabel = "Закрыто";
+          }
+
           return (
             <button
               key={choice}
@@ -207,9 +227,14 @@ function EstimateForm({
               aria-pressed={isSelected}
               disabled={disabled}
               onClick={() => select(isSelected ? null : choice)}
-              className={isSelected ? "sp-card sp-card--selected" : "sp-card"}
+              className={cardClass}
             >
-              {choice}
+              <span className="sp-card__value">{choice}</span>
+              {statusLabel && (
+                <span aria-hidden="true" className="sp-card__status">
+                  {statusLabel}
+                </span>
+              )}
             </button>
           );
         })}

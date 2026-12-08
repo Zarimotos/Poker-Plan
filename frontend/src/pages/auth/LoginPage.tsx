@@ -52,6 +52,7 @@ export function LoginPage() {
                 type="email"
                 autoComplete="email"
                 placeholder="host@company.ru"
+                aria-invalid={Boolean(auth.loginState.error)}
                 required
                 {...register("email")}
               />
@@ -64,6 +65,7 @@ export function LoginPage() {
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
                   placeholder="Введите пароль"
+                  aria-invalid={Boolean(auth.loginState.error)}
                   required
                   {...register("password")}
                 />
@@ -81,7 +83,7 @@ export function LoginPage() {
               className="btn btn--primary btn--full"
               style={{ marginTop: "0.25rem" }}
             >
-              Войти
+              {auth.loginState.isPending ? "Входим…" : "Войти"}
             </button>
           </fieldset>
         </form>

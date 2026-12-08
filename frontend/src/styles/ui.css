@@ -7,7 +7,7 @@
   --text-primary: #18181b;
   --text-secondary: #52525b;
   --text-muted: #71717a;
-  --primary: #d9531e;
+  --primary: #bd4015;
   --primary-hover: #bf4414;
   --primary-soft: #fff1eb;
   --success-bg: #ecfdf5;
@@ -150,22 +150,64 @@ a:hover {
 }
 
 .form-input,
-.form-select {
+.form-select,
+.join-inline__input {
   width: 100%;
-  padding: 0.6875rem 0.875rem;
-  border: 1px solid #d4cec4;
-  border-radius: var(--radius-md);
+  padding: 0.6875rem 0.9375rem;
+  border-radius: 12px;
+  border: 1.5px solid #d1d5db;
+  background: #ffffff;
+  color: #18181b;
   font: inherit;
   font-size: 0.9375rem;
-  background: var(--bg-surface);
-  color: var(--text-primary);
+  transition:
+    border-color 0.15s,
+    background-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.form-input::placeholder,
+.join-inline__input::placeholder {
+  color: #71717a;
+}
+
+.form-input:hover:not(:disabled):not(:read-only),
+.form-select:hover:not(:disabled),
+.join-inline__input:hover:not(:disabled) {
+  border-color: #71717a;
 }
 
 .form-input:focus,
-.form-select:focus {
+.form-select:focus,
+.join-inline__input:focus {
   outline: none;
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(217, 83, 30, 0.14);
+  border-color: #1754bb;
+}
+
+.form-input--error,
+.form-input[aria-invalid="true"] {
+  border-color: #991b1b;
+}
+
+.form-input--error:focus,
+.form-input[aria-invalid="true"]:focus {
+  border-color: #991b1b;
+  box-shadow: 0 0 0 2px rgba(153, 27, 27, 0.2);
+}
+
+.form-input:disabled,
+.form-select:disabled,
+.join-inline__input:disabled {
+  background: #f3f4f6;
+  border-color: transparent;
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
+.form-input:read-only:not(:disabled) {
+  background: #f3f4f6;
+  border-color: transparent;
+  color: #18181b;
 }
 
 .form-hint {
@@ -208,59 +250,96 @@ a:hover {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  padding: 0.6875rem 1.25rem;
-  border-radius: var(--radius-md);
+  padding: 0.6875rem 1.375rem;
+  border-radius: 12px;
   font: inherit;
   font-size: 0.9375rem;
   font-weight: 600;
   cursor: pointer;
-  border: 1px solid transparent;
+  border: 1.5px solid transparent;
   transition:
     background-color 0.15s,
-    border-color 0.15s;
+    border-color 0.15s,
+    color 0.15s,
+    box-shadow 0.15s;
+  text-decoration: none;
+  user-select: none;
+}
+
+.btn:hover:not(:disabled) {
   text-decoration: none;
 }
 
-.btn:hover {
-  text-decoration: none;
-}
-
-.btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.btn--primary {
-  background: var(--primary);
-  color: #ffffff;
-}
-
-.btn--primary:hover:not(:disabled) {
-  background: var(--primary-hover);
-}
-
-.btn--secondary {
-  background: var(--bg-surface);
-  border-color: #18181b;
-  color: var(--text-primary);
-}
-
-.btn--secondary:hover:not(:disabled) {
-  background: var(--bg-muted);
-}
-
-.btn--ghost {
-  background: transparent;
-  color: var(--text-primary);
-  padding: 0.5rem 0.875rem;
-}
-
-.btn--ghost:hover:not(:disabled) {
-  background: var(--bg-muted);
+.btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px #1754bb;
 }
 
 .btn--full {
   width: 100%;
+}
+
+/* Primary */
+.btn--primary {
+  background: #bd4015;
+  color: #ffffff;
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: #a33710;
+}
+
+.btn--primary:active:not(:disabled) {
+  background: #7e250a;
+}
+
+.btn--primary:disabled {
+  background: #e2e4eb;
+  color: #6b7280;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.btn--secondary {
+  background: #ffffff;
+  border-color: #18181b;
+  color: #18181b;
+}
+
+.btn--secondary:hover:not(:disabled) {
+  background: #f4f4f5;
+}
+
+.btn--secondary:active:not(:disabled) {
+  background: #e4e4e7;
+}
+
+.btn--secondary:disabled {
+  background: #f3f4f6;
+  border-color: transparent;
+  color: #6b7280;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.btn--ghost {
+  background: #f3f4f6;
+  color: #18181b;
+  padding: 0.5rem 0.875rem;
+}
+
+.btn--ghost:hover:not(:disabled) {
+  background: #e5e7eb;
+}
+
+.btn--ghost:active:not(:disabled) {
+  background: #d1d5db;
+}
+
+.btn--ghost:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  pointer-events: none;
 }
 
 /* Уведомления, бейджи и подвал форм */

@@ -57,6 +57,7 @@ export function RegisterPage() {
                 className="form-input"
                 autoComplete="name"
                 placeholder="Орлова Мария"
+                aria-invalid={Boolean(auth.registerState.error)}
                 required
                 maxLength={100}
                 {...register("displayName")}
@@ -72,6 +73,7 @@ export function RegisterPage() {
                 type="email"
                 autoComplete="email"
                 placeholder="host@company.ru"
+                aria-invalid={Boolean(auth.registerState.error)}
                 required
                 {...register("email")}
               />
@@ -84,6 +86,7 @@ export function RegisterPage() {
                   type={showPassword ? "text" : "password"}
                   autoComplete="new-password"
                   placeholder="Минимум 8 символов"
+                  aria-invalid={Boolean(auth.registerState.error)}
                   required
                   minLength={8}
                   maxLength={128}
@@ -103,7 +106,7 @@ export function RegisterPage() {
               className="btn btn--primary btn--full"
               style={{ marginTop: "0.25rem" }}
             >
-              Зарегистрироваться
+              {auth.registerState.isPending ? "Создаём аккаунт" : "Зарегистрироваться"}
             </button>
           </fieldset>
         </form>

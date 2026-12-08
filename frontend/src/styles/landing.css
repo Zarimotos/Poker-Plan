@@ -317,7 +317,7 @@
   margin: 0;
 }
 
-/* AI-подсказки, диаграмма и баннер */
+/* Диаграмма и баннер */
 .split-section,
 .discussion-grid {
   display: grid;

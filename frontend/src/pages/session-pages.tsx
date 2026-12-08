@@ -114,6 +114,7 @@ export function CreateSessionPage() {
                   <input
                     className="form-input"
                     placeholder="Например: Спринт #14: 13.10.2026"
+                    aria-invalid={Boolean(error)}
                     required
                     maxLength={100}
                     {...register("name")}
@@ -133,7 +134,7 @@ export function CreateSessionPage() {
                     ← Назад
                   </Link>
                   <button type="submit" className="btn btn--primary">
-                    Создать
+                    {isPending ? "Создаём…" : "Создать"}
                   </button>
                 </div>
               </fieldset>
