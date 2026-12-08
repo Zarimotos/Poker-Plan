@@ -9,6 +9,7 @@ import type { RoomContract } from "../hooks/collaboration/useRoom";
 import type { HistoryReport } from "../api/history/history";
 import type { SessionTask } from "../api/sessions/workflow";
 import { CopyField, Failure, run } from "./app-controls";
+import { CsvFileInput } from "./csv-file-input";
 
 export function InvitationPanel({ room }: { room: RoomContract }) {
   const invitation = useInvitation(room);
@@ -106,19 +107,14 @@ export function HistoryPanel({ room }: { room: RoomContract }) {
             Обязательные колонки id, title, storyPoints. Дополнительные
             description, url, tags.
           </p>
-          <label className="form-field history-file">
-            {history.report ? "Заменить исторический CSV" : "Исторический CSV"}
-            <input
-              type="file"
-              accept=".csv,text/csv"
-              disabled={!history.canEdit}
-              onChange={(event) => {
-                const file = event.currentTarget.files?.[0];
-                event.currentTarget.value = "";
-                if (file) run(() => history.replace(file));
-              }}
-            />
-          </label>
+          <CsvFileInput
+            className="history-file"
+            label={
+              history.report ? "Заменить исторический CSV" : "Исторический CSV"
+            }
+            disabled={!history.canEdit}
+            onFile={history.replace}
+          />
           {history.report && (
             <button
               type="button"

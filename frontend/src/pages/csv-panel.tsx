@@ -1,5 +1,6 @@
 import { useBeforeUnload } from "react-router";
 import { run } from "./app-controls";
+import { CsvFileInput } from "./csv-file-input";
 import { columnRoles, useCsvImport } from "../hooks/import/useCsvImport";
 import type { ColumnRole } from "../hooks/import/useCsvImport";
 
@@ -33,22 +34,12 @@ export function CsvPanel({
         Импорт задач из CSV
       </h2>
 
-      <label className="csv-dropzone">
-        <span>Файл CSV</span>
-        <input
-          type="file"
-          accept=".csv,text/csv"
-          disabled={!csv.canEdit}
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0];
-            event.currentTarget.value = "";
-            if (file) void csv.upload(file).catch(() => {});
-          }}
-        />
-        <span className="form-hint">
-          Используйте разделитель, настроенный на сервере.
-        </span>
-      </label>
+      <CsvFileInput
+        label="Файл CSV"
+        disabled={!csv.canEdit}
+        onFile={csv.upload}
+        hint="Используйте разделитель, настроенный на сервере."
+      />
 
       {csv.isRestoring && (
         <p role="status">Восстанавливаем серверный черновик…</p>

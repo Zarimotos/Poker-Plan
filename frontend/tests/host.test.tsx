@@ -14,7 +14,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { hostProfile, sessionFixtures } from "../fixtures/host";
 import { preparingRoom } from "../fixtures/room";
-import { emptyQueue, partialSummary } from "../fixtures/workflow";
+import { csvUpload, emptyQueue, partialSummary } from "../fixtures/workflow";
 import { defaultTimeoutMs } from "../src/api/client/http";
 import { createQueryClient } from "../src/app/query-client";
 import { authPath, paths, safeHostReturnTo } from "../src/app/paths";
@@ -61,6 +61,94 @@ function storedHost() {
     expiresAt: Date.now() + 60_000,
   });
 }
+
+it.each([
+  {
+    label: "Файл CSV",
+    endpoint: "/csv/preview",
+    method: "POST",
+    response: csvUpload,
+    result: "Назначение колонок",
+  },
+  {
+    label: "Исторический CSV",
+    endpoint: "/history",
+    method: "PUT",
+    response: {
+      fileName: "upload.csv",
+      totalRows: 1,
+      acceptedRows: 1,
+      rejectedRows: 0,
+      errors: [],
+    },
+    result: /upload\.csv · строк 1 · принято 1/,
+  },
+])(
+  "загружает перетащенный файл через поле «$label»",
+  async ({ label, endpoint, method, response, result }) => {
+    storedHost();
+    const uploaded = vi.fn();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof globalThis.fetch>(async (input, options) => {
+        const path = new URL(String(input)).pathname;
+        if (path.endsWith("/auth/me")) return Response.json(hostProfile);
+        if (path.endsWith(sessionPath + "/state"))
+          return Response.json(preparingRoom);
+        if (path.endsWith(sessionPath)) return Response.json(savedSession);
+        if (path.endsWith(endpoint) && options?.method === method) {
+          uploaded((options.body as FormData).get("file"));
+          return Response.json(response);
+        }
+        return Response.json(
+          {
+            code: path.endsWith("/history")
+              ? "HISTORY_NOT_FOUND"
+              : "CSV_DRAFT_NOT_FOUND",
+            message: "Файл отсутствует",
+          },
+          { status: 404 },
+        );
+      }),
+    );
+    const router = createMemoryRouter(routes, {
+      initialEntries: [sessionPath],
+    });
+    const { Wrapper } = providers();
+    render(
+      <Wrapper>
+        <RouterProvider router={router} />
+      </Wrapper>,
+    );
+
+    const input = await screen.findByLabelText<HTMLInputElement>(
+      new RegExp(`^${label}`),
+    );
+    await waitFor(() => expect(input.disabled).toBe(false));
+    const target = screen.getByText(label);
+    const file = new File(["id,title,storyPoints\nA,Example,1"], "upload.csv", {
+      type: "text/csv",
+    });
+    const drag = { types: ["Files"], files: [], dropEffect: "none" };
+    expect(fireEvent.dragOver(target, { dataTransfer: drag })).toBe(false);
+    expect(drag.dropEffect).toBe("copy");
+    fireEvent.drop(target, { dataTransfer: { files: [file, file] } });
+    expect(screen.getByText("Загрузите один CSV-файл за раз.")).toBeTruthy();
+    expect(uploaded).not.toHaveBeenCalled();
+
+    expect(fireEvent.drop(target, { dataTransfer: { files: [file] } })).toBe(
+      false,
+    );
+
+    await screen.findByText(result);
+    expect(uploaded).toHaveBeenCalledExactlyOnceWith(file);
+    expect(screen.queryByText("Загрузите один CSV-файл за раз.")).toBeNull();
+    await waitFor(() => expect(input.disabled).toBe(false));
+    fireEvent.change(input, { target: { files: [file] } });
+    await waitFor(() => expect(uploaded).toHaveBeenNthCalledWith(2, file));
+    router.dispose();
+  },
+);
 
 beforeEach(() => {
   sessionStorage.clear();
