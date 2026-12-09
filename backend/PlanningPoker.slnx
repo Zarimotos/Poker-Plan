@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="PlanningPoker.Api.IntegrationTests/PlanningPoker.Api.IntegrationTests.csproj" />
+  <Project Path="PlanningPoker.Api/PlanningPoker.Api.csproj" />
+</Solution>

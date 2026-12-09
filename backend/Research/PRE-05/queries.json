@@ -1,0 +1,86 @@
+[
+  {
+    "id": "Q01",
+    "text": "Сбросить забытый пароль по ссылке из письма"
+  },
+  {
+    "id": "Q02",
+    "text": "Renew an expired access token"
+  },
+  {
+    "id": "Q03",
+    "text": "Подтвердить вход вторым фактором"
+  },
+  {
+    "id": "Q04",
+    "text": "Filter products by size and price"
+  },
+  {
+    "id": "Q05",
+    "text": "Показать описание и фото позиции каталога"
+  },
+  {
+    "id": "Q06",
+    "text": "Show stock levels by warehouse"
+  },
+  {
+    "id": "Q07",
+    "text": "Найти товар при ошибке в слове"
+  },
+  {
+    "id": "Q08",
+    "text": "Suggest queries while typing"
+  },
+  {
+    "id": "Q09",
+    "text": "Расширить запрос похожими словами"
+  },
+  {
+    "id": "Q10",
+    "text": "Cancel an order before shipment"
+  },
+  {
+    "id": "Q11",
+    "text": "Показать местоположение посылки"
+  },
+  {
+    "id": "Q12",
+    "text": "List a customer's previous orders"
+  },
+  {
+    "id": "Q13",
+    "text": "Вернуть деньги за покупку"
+  },
+  {
+    "id": "Q14",
+    "text": "Retry a failed payment"
+  },
+  {
+    "id": "Q15",
+    "text": "Сопоставить операции с банковской выпиской"
+  },
+  {
+    "id": "Q16",
+    "text": "Opt out of marketing messages"
+  },
+  {
+    "id": "Q17",
+    "text": "Сообщить покупателю об отправке заказа"
+  },
+  {
+    "id": "Q18",
+    "text": "Resend a bounced email"
+  },
+  {
+    "id": "Q19",
+    "text": "Рассчитать выручку за период"
+  },
+  {
+    "id": "Q20",
+    "text": "Summarize warehouse inventory"
+  },
+  {
+    "id": "Q21",
+    "text": "Скачать отчёт в формате CSV"
+  }
+]

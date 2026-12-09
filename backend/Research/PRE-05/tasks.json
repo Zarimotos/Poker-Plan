@@ -1,0 +1,1388 @@
+[
+  {
+    "id": "SYN-01-1",
+    "title": "Восстановление пароля",
+    "description": "Сбросить забытый пароль по ссылке из письма. Основной пользовательский сценарий.",
+    "storyPoints": 1,
+    "tags": [
+      "feature"
+    ],
+    "component": "auth",
+    "url": "https://example.com/issue/SYN-01-1"
+  },
+  {
+    "id": "SYN-01-2",
+    "title": "password reset",
+    "description": "Recover account with a reset link. Add a straightforward user flow.",
+    "storyPoints": 2,
+    "tags": [
+      "feature"
+    ],
+    "component": "auth",
+    "url": "https://example.com/issue/SYN-01-2"
+  },
+  {
+    "id": "SYN-01-3",
+    "title": "Восстановление пароля — доступность",
+    "description": "Сбросить забытый пароль по ссылке из письма. Поддержать клавиатуру и экранный диктор.",
+    "storyPoints": 3,
+    "tags": [
+      "accessibility"
+    ],
+    "component": "auth",
+    "url": "https://example.com/issue/SYN-01-3"
+  },
+  {
+    "id": "SYN-01-4",
+    "title": "password reset documentation",
+    "description": "Update internal documentation and screenshots.",
+    "storyPoints": 5,
+    "tags": [
+      "docs"
+    ],
+    "component": "auth",
+    "url": "https://example.com/issue/SYN-01-4"
+  },
+  {
+    "id": "SYN-01-5",
+    "title": "Восстановление пароля — аудит",
+    "description": "Добавить служебные журналы и метрики для диагностики.",
+    "storyPoints": 8,
+    "tags": [
+      "observability"
+    ],
+    "component": "auth",
+    "url": "https://example.com/issue/SYN-01-5"
+  },
+  {
+    "id": "SYN-01-6",
+    "title": "password reset cleanup",
+    "description": "Remove unused test fixtures and rename internal helpers.",
+    "storyPoints": 13,
+    "tags": [
+      "maintenance"
+    ],
+    "component": "auth",
+    "url": "https://example.com/issue/SYN-01-6"
+  },
+  {
+    "id": "SYN-02-1",
+    "title": "Обновление токена",
+    "description": "Продлить истёкший токен доступа. Основной пользовательский сценарий.",
+    "storyPoints": 2,
+    "tags": [
+      "feature"
+    ],
+    "component": "auth",
+    "url": "https://example.com/issue/SYN-02-1"
+  },
+  {
+    "id": "SYN-02-2",
+    "title": "token renewal",
+    "description": "Renew an expired access token. Add a straightforward user flow.",
+    "storyPoints": 3,
+    "tags": [
+      "feature"
+    ],
+    "component": "auth",
+    "url": "https://example.com/issue/SYN-02-2"
+  },
+  {
+    "id": "SYN-02-3",
+    "title": "Обновление токена — доступность",
+    "description": "Продлить истёкший токен доступа. Поддержать клавиатуру и экранный диктор.",
+    "storyPoints": 5,
+    "tags": [
+      "accessibility"
+    ],
+    "component": "auth",
+    "url": "https://example.com/issue/SYN-02-3"
+  },
+  {
+    "id": "SYN-02-4",
+    "title": "token renewal documentation",
+    "description": "Update internal documentation and screenshots.",
+    "storyPoints": 8,
+    "tags": [
+      "docs"
+    ],
+    "component": "auth",
+    "url": "https://example.com/issue/SYN-02-4"
+  },
+  {
+    "id": "SYN-02-5",
+    "title": "Обновление токена — аудит",
+    "description": "Добавить служебные журналы и метрики для диагностики.",
+    "storyPoints": 13,
+    "tags": [
+      "observability"
+    ],
+    "component": "auth",
+    "url": "https://example.com/issue/SYN-02-5"
+  },
+  {
+    "id": "SYN-02-6",
+    "title": "token renewal cleanup",
+    "description": "Remove unused test fixtures and rename internal helpers.",
+    "storyPoints": 1,
+    "tags": [
+      "maintenance"
+    ],
+    "component": "auth",
+    "url": "https://example.com/issue/SYN-02-6"
+  },
+  {
+    "id": "SYN-03-1",
+    "title": "Вход с кодом",
+    "description": "Подтвердить вход вторым фактором. Основной пользовательский сценарий.",
+    "storyPoints": 3,
+    "tags": [
+      "feature"
+    ],
+    "component": "auth",
+    "url": "https://example.com/issue/SYN-03-1"
+  },
+  {
+    "id": "SYN-03-2",
+    "title": "two factor authentication",
+    "description": "Verify sign-in using a one time code. Add a straightforward user flow.",
+    "storyPoints": 5,
+    "tags": [
+      "feature"
+    ],
+    "component": "auth",
+    "url": "https://example.com/issue/SYN-03-2"
+  },
+  {
+    "id": "SYN-03-3",
+    "title": "Вход с кодом — доступность",
+    "description": "Подтвердить вход вторым фактором. Поддержать клавиатуру и экранный диктор.",
+    "storyPoints": 8,
+    "tags": [
+      "accessibility"
+    ],
+    "component": "auth",
+    "url": "https://example.com/issue/SYN-03-3"
+  },
+  {
+    "id": "SYN-03-4",
+    "title": "two factor authentication documentation",
+    "description": "Update internal documentation and screenshots.",
+    "storyPoints": 13,
+    "tags": [
+      "docs"
+    ],
+    "component": "auth",
+    "url": "https://example.com/issue/SYN-03-4"
+  },
+  {
+    "id": "SYN-03-5",
+    "title": "Вход с кодом — аудит",
+    "description": "Добавить служебные журналы и метрики для диагностики.",
+    "storyPoints": 1,
+    "tags": [
+      "observability"
+    ],
+    "component": "auth",
+    "url": "https://example.com/issue/SYN-03-5"
+  },
+  {
+    "id": "SYN-03-6",
+    "title": "two factor authentication cleanup",
+    "description": "Remove unused test fixtures and rename internal helpers.",
+    "storyPoints": 2,
+    "tags": [
+      "maintenance"
+    ],
+    "component": "auth",
+    "url": "https://example.com/issue/SYN-03-6"
+  },
+  {
+    "id": "SYN-04-1",
+    "title": "Фильтры товаров",
+    "description": "Отобрать товары по цвету и цене. Основной пользовательский сценарий.",
+    "storyPoints": 5,
+    "tags": [
+      "feature"
+    ],
+    "component": "catalog",
+    "url": "https://example.com/issue/SYN-04-1"
+  },
+  {
+    "id": "SYN-04-2",
+    "title": "product facets",
+    "description": "Filter products by size and price. Add a straightforward user flow.",
+    "storyPoints": 8,
+    "tags": [
+      "feature"
+    ],
+    "component": "catalog",
+    "url": "https://example.com/issue/SYN-04-2"
+  },
+  {
+    "id": "SYN-04-3",
+    "title": "Фильтры товаров — доступность",
+    "description": "Отобрать товары по цвету и цене. Поддержать клавиатуру и экранный диктор.",
+    "storyPoints": 13,
+    "tags": [
+      "accessibility"
+    ],
+    "component": "catalog",
+    "url": "https://example.com/issue/SYN-04-3"
+  },
+  {
+    "id": "SYN-04-4",
+    "title": "product facets documentation",
+    "description": "Update internal documentation and screenshots.",
+    "storyPoints": 1,
+    "tags": [
+      "docs"
+    ],
+    "component": "catalog",
+    "url": "https://example.com/issue/SYN-04-4"
+  },
+  {
+    "id": "SYN-04-5",
+    "title": "Фильтры товаров — аудит",
+    "description": "Добавить служебные журналы и метрики для диагностики.",
+    "storyPoints": 2,
+    "tags": [
+      "observability"
+    ],
+    "component": "catalog",
+    "url": "https://example.com/issue/SYN-04-5"
+  },
+  {
+    "id": "SYN-04-6",
+    "title": "product facets cleanup",
+    "description": "Remove unused test fixtures and rename internal helpers.",
+    "storyPoints": 3,
+    "tags": [
+      "maintenance"
+    ],
+    "component": "catalog",
+    "url": "https://example.com/issue/SYN-04-6"
+  },
+  {
+    "id": "SYN-05-1",
+    "title": "Карточка товара",
+    "description": "Показать описание и фото позиции каталога. Основной пользовательский сценарий.",
+    "storyPoints": 8,
+    "tags": [
+      "feature"
+    ],
+    "component": "catalog",
+    "url": "https://example.com/issue/SYN-05-1"
+  },
+  {
+    "id": "SYN-05-2",
+    "title": "product details",
+    "description": "Display item images and specifications. Add a straightforward user flow.",
+    "storyPoints": 13,
+    "tags": [
+      "feature"
+    ],
+    "component": "catalog",
+    "url": "https://example.com/issue/SYN-05-2"
+  },
+  {
+    "id": "SYN-05-3",
+    "title": "Карточка товара — доступность",
+    "description": "Показать описание и фото позиции каталога. Поддержать клавиатуру и экранный диктор.",
+    "storyPoints": 1,
+    "tags": [
+      "accessibility"
+    ],
+    "component": "catalog",
+    "url": "https://example.com/issue/SYN-05-3"
+  },
+  {
+    "id": "SYN-05-4",
+    "title": "product details documentation",
+    "description": "Update internal documentation and screenshots.",
+    "storyPoints": 2,
+    "tags": [
+      "docs"
+    ],
+    "component": "catalog",
+    "url": "https://example.com/issue/SYN-05-4"
+  },
+  {
+    "id": "SYN-05-5",
+    "title": "Карточка товара — аудит",
+    "description": "Добавить служебные журналы и метрики для диагностики.",
+    "storyPoints": 3,
+    "tags": [
+      "observability"
+    ],
+    "component": "catalog",
+    "url": "https://example.com/issue/SYN-05-5"
+  },
+  {
+    "id": "SYN-05-6",
+    "title": "product details cleanup",
+    "description": "Remove unused test fixtures and rename internal helpers.",
+    "storyPoints": 5,
+    "tags": [
+      "maintenance"
+    ],
+    "component": "catalog",
+    "url": "https://example.com/issue/SYN-05-6"
+  },
+  {
+    "id": "SYN-06-1",
+    "title": "Остатки склада",
+    "description": "Отобразить доступное количество товара. Основной пользовательский сценарий.",
+    "storyPoints": 13,
+    "tags": [
+      "feature"
+    ],
+    "component": "catalog",
+    "url": "https://example.com/issue/SYN-06-1"
+  },
+  {
+    "id": "SYN-06-2",
+    "title": "inventory availability",
+    "description": "Show stock levels by warehouse. Add a straightforward user flow.",
+    "storyPoints": 1,
+    "tags": [
+      "feature"
+    ],
+    "component": "catalog",
+    "url": "https://example.com/issue/SYN-06-2"
+  },
+  {
+    "id": "SYN-06-3",
+    "title": "Остатки склада — доступность",
+    "description": "Отобразить доступное количество товара. Поддержать клавиатуру и экранный диктор.",
+    "storyPoints": 2,
+    "tags": [
+      "accessibility"
+    ],
+    "component": "catalog",
+    "url": "https://example.com/issue/SYN-06-3"
+  },
+  {
+    "id": "SYN-06-4",
+    "title": "inventory availability documentation",
+    "description": "Update internal documentation and screenshots.",
+    "storyPoints": 3,
+    "tags": [
+      "docs"
+    ],
+    "component": "catalog",
+    "url": "https://example.com/issue/SYN-06-4"
+  },
+  {
+    "id": "SYN-06-5",
+    "title": "Остатки склада — аудит",
+    "description": "Добавить служебные журналы и метрики для диагностики.",
+    "storyPoints": 5,
+    "tags": [
+      "observability"
+    ],
+    "component": "catalog",
+    "url": "https://example.com/issue/SYN-06-5"
+  },
+  {
+    "id": "SYN-06-6",
+    "title": "inventory availability cleanup",
+    "description": "Remove unused test fixtures and rename internal helpers.",
+    "storyPoints": 8,
+    "tags": [
+      "maintenance"
+    ],
+    "component": "catalog",
+    "url": "https://example.com/issue/SYN-06-6"
+  },
+  {
+    "id": "SYN-07-1",
+    "title": "Исправление опечаток",
+    "description": "Найти товар при ошибке в слове. Основной пользовательский сценарий.",
+    "storyPoints": 1,
+    "tags": [
+      "feature"
+    ],
+    "component": "search",
+    "url": "https://example.com/issue/SYN-07-1"
+  },
+  {
+    "id": "SYN-07-2",
+    "title": "typo tolerance",
+    "description": "Match misspelled search terms. Add a straightforward user flow.",
+    "storyPoints": 2,
+    "tags": [
+      "feature"
+    ],
+    "component": "search",
+    "url": "https://example.com/issue/SYN-07-2"
+  },
+  {
+    "id": "SYN-07-3",
+    "title": "Исправление опечаток — доступность",
+    "description": "Найти товар при ошибке в слове. Поддержать клавиатуру и экранный диктор.",
+    "storyPoints": 3,
+    "tags": [
+      "accessibility"
+    ],
+    "component": "search",
+    "url": "https://example.com/issue/SYN-07-3"
+  },
+  {
+    "id": "SYN-07-4",
+    "title": "typo tolerance documentation",
+    "description": "Update internal documentation and screenshots.",
+    "storyPoints": 5,
+    "tags": [
+      "docs"
+    ],
+    "component": "search",
+    "url": "https://example.com/issue/SYN-07-4"
+  },
+  {
+    "id": "SYN-07-5",
+    "title": "Исправление опечаток — аудит",
+    "description": "Добавить служебные журналы и метрики для диагностики.",
+    "storyPoints": 8,
+    "tags": [
+      "observability"
+    ],
+    "component": "search",
+    "url": "https://example.com/issue/SYN-07-5"
+  },
+  {
+    "id": "SYN-07-6",
+    "title": "typo tolerance cleanup",
+    "description": "Remove unused test fixtures and rename internal helpers.",
+    "storyPoints": 13,
+    "tags": [
+      "maintenance"
+    ],
+    "component": "search",
+    "url": "https://example.com/issue/SYN-07-6"
+  },
+  {
+    "id": "SYN-08-1",
+    "title": "Подсказки поиска",
+    "description": "Предложить варианты при вводе запроса. Основной пользовательский сценарий.",
+    "storyPoints": 2,
+    "tags": [
+      "feature"
+    ],
+    "component": "search",
+    "url": "https://example.com/issue/SYN-08-1"
+  },
+  {
+    "id": "SYN-08-2",
+    "title": "query autocomplete",
+    "description": "Suggest queries while typing. Add a straightforward user flow.",
+    "storyPoints": 3,
+    "tags": [
+      "feature"
+    ],
+    "component": "search",
+    "url": "https://example.com/issue/SYN-08-2"
+  },
+  {
+    "id": "SYN-08-3",
+    "title": "Подсказки поиска — доступность",
+    "description": "Предложить варианты при вводе запроса. Поддержать клавиатуру и экранный диктор.",
+    "storyPoints": 5,
+    "tags": [
+      "accessibility"
+    ],
+    "component": "search",
+    "url": "https://example.com/issue/SYN-08-3"
+  },
+  {
+    "id": "SYN-08-4",
+    "title": "query autocomplete documentation",
+    "description": "Update internal documentation and screenshots.",
+    "storyPoints": 8,
+    "tags": [
+      "docs"
+    ],
+    "component": "search",
+    "url": "https://example.com/issue/SYN-08-4"
+  },
+  {
+    "id": "SYN-08-5",
+    "title": "Подсказки поиска — аудит",
+    "description": "Добавить служебные журналы и метрики для диагностики.",
+    "storyPoints": 13,
+    "tags": [
+      "observability"
+    ],
+    "component": "search",
+    "url": "https://example.com/issue/SYN-08-5"
+  },
+  {
+    "id": "SYN-08-6",
+    "title": "query autocomplete cleanup",
+    "description": "Remove unused test fixtures and rename internal helpers.",
+    "storyPoints": 1,
+    "tags": [
+      "maintenance"
+    ],
+    "component": "search",
+    "url": "https://example.com/issue/SYN-08-6"
+  },
+  {
+    "id": "SYN-09-1",
+    "title": "Синонимы запросов",
+    "description": "Расширить запрос похожими словами. Основной пользовательский сценарий.",
+    "storyPoints": 3,
+    "tags": [
+      "feature"
+    ],
+    "component": "search",
+    "url": "https://example.com/issue/SYN-09-1"
+  },
+  {
+    "id": "SYN-09-2",
+    "title": "synonym expansion",
+    "description": "Find items using equivalent terms. Add a straightforward user flow.",
+    "storyPoints": 5,
+    "tags": [
+      "feature"
+    ],
+    "component": "search",
+    "url": "https://example.com/issue/SYN-09-2"
+  },
+  {
+    "id": "SYN-09-3",
+    "title": "Синонимы запросов — доступность",
+    "description": "Расширить запрос похожими словами. Поддержать клавиатуру и экранный диктор.",
+    "storyPoints": 8,
+    "tags": [
+      "accessibility"
+    ],
+    "component": "search",
+    "url": "https://example.com/issue/SYN-09-3"
+  },
+  {
+    "id": "SYN-09-4",
+    "title": "synonym expansion documentation",
+    "description": "Update internal documentation and screenshots.",
+    "storyPoints": 13,
+    "tags": [
+      "docs"
+    ],
+    "component": "search",
+    "url": "https://example.com/issue/SYN-09-4"
+  },
+  {
+    "id": "SYN-09-5",
+    "title": "Синонимы запросов — аудит",
+    "description": "Добавить служебные журналы и метрики для диагностики.",
+    "storyPoints": 1,
+    "tags": [
+      "observability"
+    ],
+    "component": "search",
+    "url": "https://example.com/issue/SYN-09-5"
+  },
+  {
+    "id": "SYN-09-6",
+    "title": "synonym expansion cleanup",
+    "description": "Remove unused test fixtures and rename internal helpers.",
+    "storyPoints": 2,
+    "tags": [
+      "maintenance"
+    ],
+    "component": "search",
+    "url": "https://example.com/issue/SYN-09-6"
+  },
+  {
+    "id": "SYN-10-1",
+    "title": "Отмена заказа",
+    "description": "Отменить ещё не отправленный заказ. Основной пользовательский сценарий.",
+    "storyPoints": 5,
+    "tags": [
+      "feature"
+    ],
+    "component": "orders",
+    "url": "https://example.com/issue/SYN-10-1"
+  },
+  {
+    "id": "SYN-10-2",
+    "title": "order cancellation",
+    "description": "Cancel an order before shipment. Add a straightforward user flow.",
+    "storyPoints": 8,
+    "tags": [
+      "feature"
+    ],
+    "component": "orders",
+    "url": "https://example.com/issue/SYN-10-2"
+  },
+  {
+    "id": "SYN-10-3",
+    "title": "Отмена заказа — доступность",
+    "description": "Отменить ещё не отправленный заказ. Поддержать клавиатуру и экранный диктор.",
+    "storyPoints": 13,
+    "tags": [
+      "accessibility"
+    ],
+    "component": "orders",
+    "url": "https://example.com/issue/SYN-10-3"
+  },
+  {
+    "id": "SYN-10-4",
+    "title": "order cancellation documentation",
+    "description": "Update internal documentation and screenshots.",
+    "storyPoints": 1,
+    "tags": [
+      "docs"
+    ],
+    "component": "orders",
+    "url": "https://example.com/issue/SYN-10-4"
+  },
+  {
+    "id": "SYN-10-5",
+    "title": "Отмена заказа — аудит",
+    "description": "Добавить служебные журналы и метрики для диагностики.",
+    "storyPoints": 2,
+    "tags": [
+      "observability"
+    ],
+    "component": "orders",
+    "url": "https://example.com/issue/SYN-10-5"
+  },
+  {
+    "id": "SYN-10-6",
+    "title": "order cancellation cleanup",
+    "description": "Remove unused test fixtures and rename internal helpers.",
+    "storyPoints": 3,
+    "tags": [
+      "maintenance"
+    ],
+    "component": "orders",
+    "url": "https://example.com/issue/SYN-10-6"
+  },
+  {
+    "id": "SYN-11-1",
+    "title": "Отслеживание доставки",
+    "description": "Показать местоположение посылки. Основной пользовательский сценарий.",
+    "storyPoints": 8,
+    "tags": [
+      "feature"
+    ],
+    "component": "orders",
+    "url": "https://example.com/issue/SYN-11-1"
+  },
+  {
+    "id": "SYN-11-2",
+    "title": "shipment tracking",
+    "description": "Track parcel delivery progress. Add a straightforward user flow.",
+    "storyPoints": 13,
+    "tags": [
+      "feature"
+    ],
+    "component": "orders",
+    "url": "https://example.com/issue/SYN-11-2"
+  },
+  {
+    "id": "SYN-11-3",
+    "title": "Отслеживание доставки — доступность",
+    "description": "Показать местоположение посылки. Поддержать клавиатуру и экранный диктор.",
+    "storyPoints": 1,
+    "tags": [
+      "accessibility"
+    ],
+    "component": "orders",
+    "url": "https://example.com/issue/SYN-11-3"
+  },
+  {
+    "id": "SYN-11-4",
+    "title": "shipment tracking documentation",
+    "description": "Update internal documentation and screenshots.",
+    "storyPoints": 2,
+    "tags": [
+      "docs"
+    ],
+    "component": "orders",
+    "url": "https://example.com/issue/SYN-11-4"
+  },
+  {
+    "id": "SYN-11-5",
+    "title": "Отслеживание доставки — аудит",
+    "description": "Добавить служебные журналы и метрики для диагностики.",
+    "storyPoints": 3,
+    "tags": [
+      "observability"
+    ],
+    "component": "orders",
+    "url": "https://example.com/issue/SYN-11-5"
+  },
+  {
+    "id": "SYN-11-6",
+    "title": "shipment tracking cleanup",
+    "description": "Remove unused test fixtures and rename internal helpers.",
+    "storyPoints": 5,
+    "tags": [
+      "maintenance"
+    ],
+    "component": "orders",
+    "url": "https://example.com/issue/SYN-11-6"
+  },
+  {
+    "id": "SYN-12-1",
+    "title": "История заказов",
+    "description": "Показать прошлые покупки пользователя. Основной пользовательский сценарий.",
+    "storyPoints": 13,
+    "tags": [
+      "feature"
+    ],
+    "component": "orders",
+    "url": "https://example.com/issue/SYN-12-1"
+  },
+  {
+    "id": "SYN-12-2",
+    "title": "order history",
+    "description": "List a customer's previous orders. Add a straightforward user flow.",
+    "storyPoints": 1,
+    "tags": [
+      "feature"
+    ],
+    "component": "orders",
+    "url": "https://example.com/issue/SYN-12-2"
+  },
+  {
+    "id": "SYN-12-3",
+    "title": "История заказов — доступность",
+    "description": "Показать прошлые покупки пользователя. Поддержать клавиатуру и экранный диктор.",
+    "storyPoints": 2,
+    "tags": [
+      "accessibility"
+    ],
+    "component": "orders",
+    "url": "https://example.com/issue/SYN-12-3"
+  },
+  {
+    "id": "SYN-12-4",
+    "title": "order history documentation",
+    "description": "Update internal documentation and screenshots.",
+    "storyPoints": 3,
+    "tags": [
+      "docs"
+    ],
+    "component": "orders",
+    "url": "https://example.com/issue/SYN-12-4"
+  },
+  {
+    "id": "SYN-12-5",
+    "title": "История заказов — аудит",
+    "description": "Добавить служебные журналы и метрики для диагностики.",
+    "storyPoints": 5,
+    "tags": [
+      "observability"
+    ],
+    "component": "orders",
+    "url": "https://example.com/issue/SYN-12-5"
+  },
+  {
+    "id": "SYN-12-6",
+    "title": "order history cleanup",
+    "description": "Remove unused test fixtures and rename internal helpers.",
+    "storyPoints": 8,
+    "tags": [
+      "maintenance"
+    ],
+    "component": "orders",
+    "url": "https://example.com/issue/SYN-12-6"
+  },
+  {
+    "id": "SYN-13-1",
+    "title": "Возврат оплаты",
+    "description": "Вернуть деньги за покупку. Основной пользовательский сценарий.",
+    "storyPoints": 1,
+    "tags": [
+      "feature"
+    ],
+    "component": "payments",
+    "url": "https://example.com/issue/SYN-13-1"
+  },
+  {
+    "id": "SYN-13-2",
+    "title": "payment refund",
+    "description": "Return money after a purchase. Add a straightforward user flow.",
+    "storyPoints": 2,
+    "tags": [
+      "feature"
+    ],
+    "component": "payments",
+    "url": "https://example.com/issue/SYN-13-2"
+  },
+  {
+    "id": "SYN-13-3",
+    "title": "Возврат оплаты — доступность",
+    "description": "Вернуть деньги за покупку. Поддержать клавиатуру и экранный диктор.",
+    "storyPoints": 3,
+    "tags": [
+      "accessibility"
+    ],
+    "component": "payments",
+    "url": "https://example.com/issue/SYN-13-3"
+  },
+  {
+    "id": "SYN-13-4",
+    "title": "payment refund documentation",
+    "description": "Update internal documentation and screenshots.",
+    "storyPoints": 5,
+    "tags": [
+      "docs"
+    ],
+    "component": "payments",
+    "url": "https://example.com/issue/SYN-13-4"
+  },
+  {
+    "id": "SYN-13-5",
+    "title": "Возврат оплаты — аудит",
+    "description": "Добавить служебные журналы и метрики для диагностики.",
+    "storyPoints": 8,
+    "tags": [
+      "observability"
+    ],
+    "component": "payments",
+    "url": "https://example.com/issue/SYN-13-5"
+  },
+  {
+    "id": "SYN-13-6",
+    "title": "payment refund cleanup",
+    "description": "Remove unused test fixtures and rename internal helpers.",
+    "storyPoints": 13,
+    "tags": [
+      "maintenance"
+    ],
+    "component": "payments",
+    "url": "https://example.com/issue/SYN-13-6"
+  },
+  {
+    "id": "SYN-14-1",
+    "title": "Повтор оплаты",
+    "description": "Повторить платёж после ошибки. Основной пользовательский сценарий.",
+    "storyPoints": 2,
+    "tags": [
+      "feature"
+    ],
+    "component": "payments",
+    "url": "https://example.com/issue/SYN-14-1"
+  },
+  {
+    "id": "SYN-14-2",
+    "title": "payment retry",
+    "description": "Retry a failed payment. Add a straightforward user flow.",
+    "storyPoints": 3,
+    "tags": [
+      "feature"
+    ],
+    "component": "payments",
+    "url": "https://example.com/issue/SYN-14-2"
+  },
+  {
+    "id": "SYN-14-3",
+    "title": "Повтор оплаты — доступность",
+    "description": "Повторить платёж после ошибки. Поддержать клавиатуру и экранный диктор.",
+    "storyPoints": 5,
+    "tags": [
+      "accessibility"
+    ],
+    "component": "payments",
+    "url": "https://example.com/issue/SYN-14-3"
+  },
+  {
+    "id": "SYN-14-4",
+    "title": "payment retry documentation",
+    "description": "Update internal documentation and screenshots.",
+    "storyPoints": 8,
+    "tags": [
+      "docs"
+    ],
+    "component": "payments",
+    "url": "https://example.com/issue/SYN-14-4"
+  },
+  {
+    "id": "SYN-14-5",
+    "title": "Повтор оплаты — аудит",
+    "description": "Добавить служебные журналы и метрики для диагностики.",
+    "storyPoints": 13,
+    "tags": [
+      "observability"
+    ],
+    "component": "payments",
+    "url": "https://example.com/issue/SYN-14-5"
+  },
+  {
+    "id": "SYN-14-6",
+    "title": "payment retry cleanup",
+    "description": "Remove unused test fixtures and rename internal helpers.",
+    "storyPoints": 1,
+    "tags": [
+      "maintenance"
+    ],
+    "component": "payments",
+    "url": "https://example.com/issue/SYN-14-6"
+  },
+  {
+    "id": "SYN-15-1",
+    "title": "Сверка платежей",
+    "description": "Сопоставить операции с банковской выпиской. Основной пользовательский сценарий.",
+    "storyPoints": 3,
+    "tags": [
+      "feature"
+    ],
+    "component": "payments",
+    "url": "https://example.com/issue/SYN-15-1"
+  },
+  {
+    "id": "SYN-15-2",
+    "title": "payment reconciliation",
+    "description": "Match transactions against a bank statement. Add a straightforward user flow.",
+    "storyPoints": 5,
+    "tags": [
+      "feature"
+    ],
+    "component": "payments",
+    "url": "https://example.com/issue/SYN-15-2"
+  },
+  {
+    "id": "SYN-15-3",
+    "title": "Сверка платежей — доступность",
+    "description": "Сопоставить операции с банковской выпиской. Поддержать клавиатуру и экранный диктор.",
+    "storyPoints": 8,
+    "tags": [
+      "accessibility"
+    ],
+    "component": "payments",
+    "url": "https://example.com/issue/SYN-15-3"
+  },
+  {
+    "id": "SYN-15-4",
+    "title": "payment reconciliation documentation",
+    "description": "Update internal documentation and screenshots.",
+    "storyPoints": 13,
+    "tags": [
+      "docs"
+    ],
+    "component": "payments",
+    "url": "https://example.com/issue/SYN-15-4"
+  },
+  {
+    "id": "SYN-15-5",
+    "title": "Сверка платежей — аудит",
+    "description": "Добавить служебные журналы и метрики для диагностики.",
+    "storyPoints": 1,
+    "tags": [
+      "observability"
+    ],
+    "component": "payments",
+    "url": "https://example.com/issue/SYN-15-5"
+  },
+  {
+    "id": "SYN-15-6",
+    "title": "payment reconciliation cleanup",
+    "description": "Remove unused test fixtures and rename internal helpers.",
+    "storyPoints": 2,
+    "tags": [
+      "maintenance"
+    ],
+    "component": "payments",
+    "url": "https://example.com/issue/SYN-15-6"
+  },
+  {
+    "id": "SYN-16-1",
+    "title": "Настройка рассылки",
+    "description": "Отключить рекламные уведомления. Основной пользовательский сценарий.",
+    "storyPoints": 5,
+    "tags": [
+      "feature"
+    ],
+    "component": "notifications",
+    "url": "https://example.com/issue/SYN-16-1"
+  },
+  {
+    "id": "SYN-16-2",
+    "title": "notification preferences",
+    "description": "Opt out of marketing messages. Add a straightforward user flow.",
+    "storyPoints": 8,
+    "tags": [
+      "feature"
+    ],
+    "component": "notifications",
+    "url": "https://example.com/issue/SYN-16-2"
+  },
+  {
+    "id": "SYN-16-3",
+    "title": "Настройка рассылки — доступность",
+    "description": "Отключить рекламные уведомления. Поддержать клавиатуру и экранный диктор.",
+    "storyPoints": 13,
+    "tags": [
+      "accessibility"
+    ],
+    "component": "notifications",
+    "url": "https://example.com/issue/SYN-16-3"
+  },
+  {
+    "id": "SYN-16-4",
+    "title": "notification preferences documentation",
+    "description": "Update internal documentation and screenshots.",
+    "storyPoints": 1,
+    "tags": [
+      "docs"
+    ],
+    "component": "notifications",
+    "url": "https://example.com/issue/SYN-16-4"
+  },
+  {
+    "id": "SYN-16-5",
+    "title": "Настройка рассылки — аудит",
+    "description": "Добавить служебные журналы и метрики для диагностики.",
+    "storyPoints": 2,
+    "tags": [
+      "observability"
+    ],
+    "component": "notifications",
+    "url": "https://example.com/issue/SYN-16-5"
+  },
+  {
+    "id": "SYN-16-6",
+    "title": "notification preferences cleanup",
+    "description": "Remove unused test fixtures and rename internal helpers.",
+    "storyPoints": 3,
+    "tags": [
+      "maintenance"
+    ],
+    "component": "notifications",
+    "url": "https://example.com/issue/SYN-16-6"
+  },
+  {
+    "id": "SYN-17-1",
+    "title": "Уведомление об отправке",
+    "description": "Сообщить покупателю об отправке заказа. Основной пользовательский сценарий.",
+    "storyPoints": 8,
+    "tags": [
+      "feature"
+    ],
+    "component": "notifications",
+    "url": "https://example.com/issue/SYN-17-1"
+  },
+  {
+    "id": "SYN-17-2",
+    "title": "shipping notification",
+    "description": "Notify customer when an order ships. Add a straightforward user flow.",
+    "storyPoints": 13,
+    "tags": [
+      "feature"
+    ],
+    "component": "notifications",
+    "url": "https://example.com/issue/SYN-17-2"
+  },
+  {
+    "id": "SYN-17-3",
+    "title": "Уведомление об отправке — доступность",
+    "description": "Сообщить покупателю об отправке заказа. Поддержать клавиатуру и экранный диктор.",
+    "storyPoints": 1,
+    "tags": [
+      "accessibility"
+    ],
+    "component": "notifications",
+    "url": "https://example.com/issue/SYN-17-3"
+  },
+  {
+    "id": "SYN-17-4",
+    "title": "shipping notification documentation",
+    "description": "Update internal documentation and screenshots.",
+    "storyPoints": 2,
+    "tags": [
+      "docs"
+    ],
+    "component": "notifications",
+    "url": "https://example.com/issue/SYN-17-4"
+  },
+  {
+    "id": "SYN-17-5",
+    "title": "Уведомление об отправке — аудит",
+    "description": "Добавить служебные журналы и метрики для диагностики.",
+    "storyPoints": 3,
+    "tags": [
+      "observability"
+    ],
+    "component": "notifications",
+    "url": "https://example.com/issue/SYN-17-5"
+  },
+  {
+    "id": "SYN-17-6",
+    "title": "shipping notification cleanup",
+    "description": "Remove unused test fixtures and rename internal helpers.",
+    "storyPoints": 5,
+    "tags": [
+      "maintenance"
+    ],
+    "component": "notifications",
+    "url": "https://example.com/issue/SYN-17-6"
+  },
+  {
+    "id": "SYN-18-1",
+    "title": "Повтор доставки письма",
+    "description": "Повторно отправить недоставленное письмо. Основной пользовательский сценарий.",
+    "storyPoints": 13,
+    "tags": [
+      "feature"
+    ],
+    "component": "notifications",
+    "url": "https://example.com/issue/SYN-18-1"
+  },
+  {
+    "id": "SYN-18-2",
+    "title": "email delivery retry",
+    "description": "Resend a bounced email. Add a straightforward user flow.",
+    "storyPoints": 1,
+    "tags": [
+      "feature"
+    ],
+    "component": "notifications",
+    "url": "https://example.com/issue/SYN-18-2"
+  },
+  {
+    "id": "SYN-18-3",
+    "title": "Повтор доставки письма — доступность",
+    "description": "Повторно отправить недоставленное письмо. Поддержать клавиатуру и экранный диктор.",
+    "storyPoints": 2,
+    "tags": [
+      "accessibility"
+    ],
+    "component": "notifications",
+    "url": "https://example.com/issue/SYN-18-3"
+  },
+  {
+    "id": "SYN-18-4",
+    "title": "email delivery retry documentation",
+    "description": "Update internal documentation and screenshots.",
+    "storyPoints": 3,
+    "tags": [
+      "docs"
+    ],
+    "component": "notifications",
+    "url": "https://example.com/issue/SYN-18-4"
+  },
+  {
+    "id": "SYN-18-5",
+    "title": "Повтор доставки письма — аудит",
+    "description": "Добавить служебные журналы и метрики для диагностики.",
+    "storyPoints": 5,
+    "tags": [
+      "observability"
+    ],
+    "component": "notifications",
+    "url": "https://example.com/issue/SYN-18-5"
+  },
+  {
+    "id": "SYN-18-6",
+    "title": "email delivery retry cleanup",
+    "description": "Remove unused test fixtures and rename internal helpers.",
+    "storyPoints": 8,
+    "tags": [
+      "maintenance"
+    ],
+    "component": "notifications",
+    "url": "https://example.com/issue/SYN-18-6"
+  },
+  {
+    "id": "SYN-19-1",
+    "title": "Отчёт о продажах",
+    "description": "Рассчитать выручку за период. Основной пользовательский сценарий.",
+    "storyPoints": 1,
+    "tags": [
+      "feature"
+    ],
+    "component": "reports",
+    "url": "https://example.com/issue/SYN-19-1"
+  },
+  {
+    "id": "SYN-19-2",
+    "title": "sales reporting",
+    "description": "Calculate revenue by month. Add a straightforward user flow.",
+    "storyPoints": 2,
+    "tags": [
+      "feature"
+    ],
+    "component": "reports",
+    "url": "https://example.com/issue/SYN-19-2"
+  },
+  {
+    "id": "SYN-19-3",
+    "title": "Отчёт о продажах — доступность",
+    "description": "Рассчитать выручку за период. Поддержать клавиатуру и экранный диктор.",
+    "storyPoints": 3,
+    "tags": [
+      "accessibility"
+    ],
+    "component": "reports",
+    "url": "https://example.com/issue/SYN-19-3"
+  },
+  {
+    "id": "SYN-19-4",
+    "title": "sales reporting documentation",
+    "description": "Update internal documentation and screenshots.",
+    "storyPoints": 5,
+    "tags": [
+      "docs"
+    ],
+    "component": "reports",
+    "url": "https://example.com/issue/SYN-19-4"
+  },
+  {
+    "id": "SYN-19-5",
+    "title": "Отчёт о продажах — аудит",
+    "description": "Добавить служебные журналы и метрики для диагностики.",
+    "storyPoints": 8,
+    "tags": [
+      "observability"
+    ],
+    "component": "reports",
+    "url": "https://example.com/issue/SYN-19-5"
+  },
+  {
+    "id": "SYN-19-6",
+    "title": "sales reporting cleanup",
+    "description": "Remove unused test fixtures and rename internal helpers.",
+    "storyPoints": 13,
+    "tags": [
+      "maintenance"
+    ],
+    "component": "reports",
+    "url": "https://example.com/issue/SYN-19-6"
+  },
+  {
+    "id": "SYN-20-1",
+    "title": "Отчёт по остаткам",
+    "description": "Сформировать сводку складских остатков. Основной пользовательский сценарий.",
+    "storyPoints": 2,
+    "tags": [
+      "feature"
+    ],
+    "component": "reports",
+    "url": "https://example.com/issue/SYN-20-1"
+  },
+  {
+    "id": "SYN-20-2",
+    "title": "stock reporting",
+    "description": "Summarize warehouse inventory. Add a straightforward user flow.",
+    "storyPoints": 3,
+    "tags": [
+      "feature"
+    ],
+    "component": "reports",
+    "url": "https://example.com/issue/SYN-20-2"
+  },
+  {
+    "id": "SYN-20-3",
+    "title": "Отчёт по остаткам — доступность",
+    "description": "Сформировать сводку складских остатков. Поддержать клавиатуру и экранный диктор.",
+    "storyPoints": 5,
+    "tags": [
+      "accessibility"
+    ],
+    "component": "reports",
+    "url": "https://example.com/issue/SYN-20-3"
+  },
+  {
+    "id": "SYN-20-4",
+    "title": "stock reporting documentation",
+    "description": "Update internal documentation and screenshots.",
+    "storyPoints": 8,
+    "tags": [
+      "docs"
+    ],
+    "component": "reports",
+    "url": "https://example.com/issue/SYN-20-4"
+  },
+  {
+    "id": "SYN-20-5",
+    "title": "Отчёт по остаткам — аудит",
+    "description": "Добавить служебные журналы и метрики для диагностики.",
+    "storyPoints": 13,
+    "tags": [
+      "observability"
+    ],
+    "component": "reports",
+    "url": "https://example.com/issue/SYN-20-5"
+  },
+  {
+    "id": "SYN-20-6",
+    "title": "stock reporting cleanup",
+    "description": "Remove unused test fixtures and rename internal helpers.",
+    "storyPoints": 1,
+    "tags": [
+      "maintenance"
+    ],
+    "component": "reports",
+    "url": "https://example.com/issue/SYN-20-6"
+  },
+  {
+    "id": "SYN-21-1",
+    "title": "Выгрузка отчёта",
+    "description": "Скачать отчёт в формате CSV. Основной пользовательский сценарий.",
+    "storyPoints": 3,
+    "tags": [
+      "feature"
+    ],
+    "component": "reports",
+    "url": "https://example.com/issue/SYN-21-1"
+  },
+  {
+    "id": "SYN-21-2",
+    "title": "report download",
+    "description": "Download analytics as a CSV file. Add a straightforward user flow.",
+    "storyPoints": 5,
+    "tags": [
+      "feature"
+    ],
+    "component": "reports",
+    "url": "https://example.com/issue/SYN-21-2"
+  },
+  {
+    "id": "SYN-21-3",
+    "title": "Выгрузка отчёта — доступность",
+    "description": "Скачать отчёт в формате CSV. Поддержать клавиатуру и экранный диктор.",
+    "storyPoints": 8,
+    "tags": [
+      "accessibility"
+    ],
+    "component": "reports",
+    "url": "https://example.com/issue/SYN-21-3"
+  },
+  {
+    "id": "SYN-21-4",
+    "title": "report download documentation",
+    "description": "Update internal documentation and screenshots.",
+    "storyPoints": 13,
+    "tags": [
+      "docs"
+    ],
+    "component": "reports",
+    "url": "https://example.com/issue/SYN-21-4"
+  },
+  {
+    "id": "SYN-21-5",
+    "title": "Выгрузка отчёта — аудит",
+    "description": "Добавить служебные журналы и метрики для диагностики.",
+    "storyPoints": 1,
+    "tags": [
+      "observability"
+    ],
+    "component": "reports",
+    "url": "https://example.com/issue/SYN-21-5"
+  },
+  {
+    "id": "SYN-21-6",
+    "title": "report download cleanup",
+    "description": "Remove unused test fixtures and rename internal helpers.",
+    "storyPoints": 2,
+    "tags": [
+      "maintenance"
+    ],
+    "component": "reports",
+    "url": "https://example.com/issue/SYN-21-6"
+  }
+]

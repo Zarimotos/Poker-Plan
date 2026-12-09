@@ -1,0 +1,18 @@
+body {
+  margin: 1rem;
+  font-family: system-ui, sans-serif;
+}
+
+label {
+  display: block;
+  margin-block: 0.75rem;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+fieldset {
+  max-inline-size: 30rem;
+}
