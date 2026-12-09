@@ -1,0 +1,57 @@
+[
+  {
+    "id": "SYN-01-1",
+    "title": "Восстановление пароля",
+    "description": "Сбросить забытый пароль по ссылке из письма. Основной пользовательский сценарий.",
+    "storyPoints": 1,
+    "tags": [
+      "feature"
+    ],
+    "component": "auth",
+    "url": "https://example.com/issue/SYN-01-1"
+  },
+  {
+    "id": "BAD-TITLE",
+    "title": "",
+    "description": "Сбросить забытый пароль по ссылке из письма. Основной пользовательский сценарий.",
+    "storyPoints": 1,
+    "tags": [
+      "feature"
+    ],
+    "component": "auth",
+    "url": "https://example.com/issue/SYN-01-1"
+  },
+  {
+    "id": "BAD-DESCRIPTION",
+    "title": "Восстановление пароля",
+    "description": " ",
+    "storyPoints": 1,
+    "tags": [
+      "feature"
+    ],
+    "component": "auth",
+    "url": "https://example.com/issue/SYN-01-1"
+  },
+  {
+    "id": "BAD-SP",
+    "title": "Восстановление пароля",
+    "description": "Сбросить забытый пароль по ссылке из письма. Основной пользовательский сценарий.",
+    "storyPoints": 7,
+    "tags": [
+      "feature"
+    ],
+    "component": "auth",
+    "url": "https://example.com/issue/SYN-01-1"
+  },
+  {
+    "id": "BAD-URL",
+    "title": "Восстановление пароля",
+    "description": "Сбросить забытый пароль по ссылке из письма. Основной пользовательский сценарий.",
+    "storyPoints": 1,
+    "tags": [
+      "feature"
+    ],
+    "component": "auth",
+    "url": "invalid"
+  }
+]
