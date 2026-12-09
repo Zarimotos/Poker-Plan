@@ -69,7 +69,7 @@ export function CreateSessionPage() {
                   disabled={isPending}
                   onClick={() => void retryCreation().catch(() => {})}
                 >
-                  Восстановить создание
+                  {isPending ? "Создаём…" : "Восстановить создание"}
                 </button>
                 <button
                   type="button"
@@ -99,6 +99,7 @@ export function CreateSessionPage() {
                   <input
                     className="form-input"
                     placeholder="Например: Спринт #14: 13.10.2026"
+                    aria-invalid={error?.code === "INVALID_SESSION_NAME"}
                     required
                     maxLength={100}
                     {...register("name")}
@@ -118,7 +119,7 @@ export function CreateSessionPage() {
                     ← Назад
                   </Link>
                   <button type="submit" className="btn btn--primary">
-                    Создать
+                    {isPending ? "Создаём…" : "Создать"}
                   </button>
                 </div>
               </fieldset>

@@ -382,3 +382,22 @@ input[type="file"]::file-selector-button {
 .room-diagnostics dd {
   margin: 0;
 }
+
+.summary-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.875rem;
+  margin-bottom: 1.5rem;
+}
+
+.metric-card {
+  background: var(--bg-page);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 1rem;
+}
+
+.metric-card strong {
+  font-size: 1.375rem;
+  font-weight: 800;
+}

@@ -266,9 +266,14 @@ export function SummaryPanel({ room }: { room: RoomContract }) {
       )}
       {summary.data && (
         <>
-          <p>
-            Оценено {summary.data.estimatedTasks} из {summary.data.totalTasks}.
-            Сумма {summary.data.totalStoryPoints} SP.
+          <p className="summary-metrics">
+            <span className="metric-card">
+              Оценено <strong>{summary.data.estimatedTasks}</strong> из{" "}
+              {summary.data.totalTasks}.
+            </span>{" "}
+            <span className="metric-card">
+              Сумма <strong>{summary.data.totalStoryPoints}</strong> SP.
+            </span>
           </p>
           <TaskTable tasks={summary.data.tasks} />
         </>

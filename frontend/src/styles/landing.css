@@ -18,7 +18,7 @@
   font-weight: 800;
   line-height: 1.12;
   letter-spacing: -0.025em;
-  margin: 1rem 0 1.25rem;
+  margin: 0 0 1.25rem;
 }
 
 .landing-hero__desc {
@@ -53,14 +53,11 @@
 
 .join-inline__input {
   flex: 1;
-  padding: 0.625rem 0.875rem;
-  border: 1px solid #d4cec4;
-  border-radius: var(--radius-md);
+  min-width: 0;
   font-family: monospace;
   font-size: 1rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  background: var(--bg-surface);
 }
 
 /* Тёмный интерактивный виджет-демо */
@@ -203,7 +200,9 @@
   font-weight: 700;
   font-size: 0.75rem;
   cursor: pointer;
-  transition: transform 0.12s, background-color 0.12s;
+  transition:
+    transform 0.12s,
+    background-color 0.12s;
 }
 
 .demo-card-btn--active {
@@ -315,7 +314,7 @@
   margin: 0;
 }
 
-/* AI-подсказки, диаграмма и баннер */
+/* Диаграмма и баннер */
 .split-section,
 .discussion-grid {
   display: grid;

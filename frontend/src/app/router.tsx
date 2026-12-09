@@ -9,7 +9,9 @@ import {
 } from "react-router";
 import type { RouteObject } from "react-router";
 import { CreateSessionPage } from "../pages/session-pages";
-import { HomePage, LoginPage, RegisterPage } from "../pages/entry-pages";
+import { LoginPage } from "../pages/auth/LoginPage";
+import { RegisterPage } from "../pages/auth/RegisterPage";
+import { HomePage } from "../pages/entry-pages";
 import {
   authPath,
   paths,
@@ -33,15 +35,8 @@ function RootLayout() {
       <header className="app-header">
         <div className="app-header__inner">
           <Link to={paths.home} className="app-brand">
-            <img
-              src="/logo.svg"
-              alt="Planning Poker AI"
-              width={28}
-              height={28}
-            />
-            <span>
-              Planning Poker <span className="app-brand__ai">AI</span>
-            </span>
+            <img src="/logo.svg" alt="" width={28} height={28} />
+            <span>Planning Poker</span>
           </Link>
 
           {isHomePage && (
