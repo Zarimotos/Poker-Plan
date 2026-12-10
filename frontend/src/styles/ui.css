@@ -8,7 +8,7 @@
   --text-secondary: #52525b;
   --text-muted: #71717a;
   --primary: #bd4015;
-  --primary-hover: #bf4414;
+  --primary-hover: #a33710;
   --primary-soft: #fff1eb;
   --success-bg: #ecfdf5;
   --success-text: #047857;
@@ -63,6 +63,14 @@ a:hover {
   align-items: center;
   justify-content: space-between;
   gap: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.app-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
 }
 
 .app-brand {
@@ -171,9 +179,9 @@ a:hover {
   color: #71717a;
 }
 
-.form-input:hover:not(:disabled):not(:read-only),
-.form-select:hover:not(:disabled),
-.join-inline__input:hover:not(:disabled) {
+.form-input:where(:hover:not(:disabled, :read-only)),
+.form-select:where(:hover:not(:disabled)),
+.join-inline__input:where(:hover:not(:disabled)) {
   border-color: #71717a;
 }
 
@@ -182,14 +190,13 @@ a:hover {
 .join-inline__input:focus {
   outline: none;
   border-color: #1754bb;
+  box-shadow: 0 0 0 2px rgb(23 84 187 / 20%);
 }
 
-.form-input--error,
 .form-input[aria-invalid="true"] {
   border-color: #991b1b;
 }
 
-.form-input--error:focus,
 .form-input[aria-invalid="true"]:focus {
   border-color: #991b1b;
   box-shadow: 0 0 0 2px rgba(153, 27, 27, 0.2);
@@ -206,8 +213,10 @@ a:hover {
 
 .form-input:read-only:not(:disabled) {
   background: #f3f4f6;
+}
+
+.form-input:read-only:not(:disabled, :focus) {
   border-color: transparent;
-  color: #18181b;
 }
 
 .form-hint {
@@ -281,12 +290,12 @@ a:hover {
 
 /* Primary */
 .btn--primary {
-  background: #bd4015;
+  background: var(--primary);
   color: #ffffff;
 }
 
 .btn--primary:hover:not(:disabled) {
-  background: #a33710;
+  background: var(--primary-hover);
 }
 
 .btn--primary:active:not(:disabled) {
@@ -297,7 +306,6 @@ a:hover {
   background: #e2e4eb;
   color: #6b7280;
   cursor: not-allowed;
-  pointer-events: none;
 }
 
 .btn--secondary {
@@ -319,7 +327,6 @@ a:hover {
   border-color: transparent;
   color: #6b7280;
   cursor: not-allowed;
-  pointer-events: none;
 }
 
 .btn--ghost {
@@ -339,7 +346,6 @@ a:hover {
 .btn--ghost:disabled {
   opacity: 0.55;
   cursor: not-allowed;
-  pointer-events: none;
 }
 
 /* Уведомления, бейджи и подвал форм */

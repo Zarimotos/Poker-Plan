@@ -10,6 +10,7 @@ const hostProfileSchema = z.object({
 const loginResponseSchema = z.object({
   tokenType: z.literal("Bearer"),
   accessToken: z.string().min(1),
+  refreshToken: z.string().min(1),
   expiresIn: z.number().int().positive(),
 });
 
@@ -31,6 +32,13 @@ export type LoginInput = z.input<typeof loginInputSchema>;
 export type RegisterInput = z.input<typeof registerInputSchema>;
 
 export const authApi = {
+  refresh(refreshToken: string) {
+    return http.request("/auth/refresh", {
+      method: "POST",
+      body: { refreshToken },
+      schema: loginResponseSchema,
+    });
+  },
   login(input: LoginInput, signal: AbortSignal) {
     return http.request("/auth/login", {
       method: "POST",

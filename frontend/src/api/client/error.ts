@@ -5,10 +5,18 @@ export class ApiError extends Error {
     public readonly code: string,
     message: string,
     public readonly status?: number,
+    public readonly details?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
   }
+}
+
+export function isOutcomeUncertain(error: unknown) {
+  return (
+    isTemporaryFailure(error) ||
+    (error instanceof ApiError && error.kind === "invalid-response")
+  );
 }
 
 export function isTemporaryFailure(error: unknown): error is ApiError {

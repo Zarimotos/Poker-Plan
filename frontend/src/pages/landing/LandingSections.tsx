@@ -12,25 +12,25 @@ export function LandingSections() {
           <span className="feature-pill__icon">
             <img src="/icons/user.svg" alt="" width={16} height={16} />
           </span>
-          <span>Без регистрации — только ссылка и имя</span>
+          <span>Гостевой вход по приглашению и имени</span>
         </div>
         <div className="feature-pill">
           <span className="feature-pill__icon">
             <img src="/icons/file-text.svg" alt="" width={16} height={16} />
           </span>
-          <span>Задачи из CSV или YouTrack</span>
+          <span>Импорт задач из CSV</span>
         </div>
         <div className="feature-pill">
           <span className="feature-pill__icon">
-            <img src="/icons/timer.svg" alt="" width={16} height={16} />
+            <img src="/icons/list.svg" alt="" width={16} height={16} />
           </span>
-          <span>Таймер раунда с продлением</span>
+          <span>Подсказки из истории оценок</span>
         </div>
         <div className="feature-pill">
           <span className="feature-pill__icon">
             <img src="/icons/download.svg" alt="" width={16} height={16} />
           </span>
-          <span>Итоги в CSV и обратно в YouTrack</span>
+          <span>Экспорт итогов в CSV</span>
         </div>
       </section>
 
@@ -45,16 +45,15 @@ export function LandingSections() {
             <div className="step-card__num">1</div>
             <h3 className="step-card__title">Создайте сессию</h3>
             <p className="step-card__text">
-              Название спринта, шкала оценок — Фибоначчи, 1–10 или размеры
-              футболок — и таймер раунда.
+              Войдите как ведущий и задайте название сессии.
             </p>
           </div>
           <div className="step-card">
             <div className="step-card__num">2</div>
             <h3 className="step-card__title">Загрузите задачи</h3>
             <p className="step-card__text">
-              CSV по шаблону или задачи из YouTrack. Новую задачу можно добавить
-              прямо во время сессии.
+              Загрузите CSV и назначьте колонки. Проверьте предпросмотр перед
+              импортом очереди.
             </p>
           </div>
           <div className="step-card">
@@ -69,8 +68,8 @@ export function LandingSections() {
             <div className="step-card__num step-card__num--accent">4</div>
             <h3 className="step-card__title">Обсудите и зафиксируйте</h3>
             <p className="step-card__text">
-              Медиана и разброс подскажут расхождения. Ведущий выбирает итог —
-              результаты уходят в CSV или YouTrack.
+              Ведущий раскрывает голоса и фиксирует итоговый SP. После
+              завершения сессии итоговые оценки можно скачать в CSV.
             </p>
           </div>
         </div>
@@ -78,38 +77,34 @@ export function LandingSections() {
       <section id="history-hints" className="landing-section split-section">
         <div>
           <div className="section-eyebrow">Подсказки из истории</div>
-          <h2 className="section-heading">Подсказка, а не готовый ответ</h2>
+          <h2 className="section-heading">Опирайтесь на прошлые оценки</h2>
           <p className="section-lead">
-            Как только задача появляется на экране, система ищет среди уже
-            оценённых задач похожие по смыслу — даже если в них нет ни одного
-            общего слова.
+            Ведущий может загрузить CSV с предыдущими оценками. Во время раунда
+            система ищет в этой истории задачи, похожие по заголовку, описанию и
+            тегам.
           </p>
           <ul className="check-list">
             <li>
               <img src="/icons/check.svg" alt="" width={16} height={16} />
-              <span>3–5 похожих задач с оценкой в SP и процентом сходства</span>
+              <span>До пяти похожих задач с оценками в SP</span>
             </li>
             <li>
               <img src="/icons/check.svg" alt="" width={16} height={16} />
-              <span>Ссылка на исходную задачу, чтобы вспомнить детали</span>
-            </li>
-            <li>
-              <img src="/icons/check.svg" alt="" width={16} height={16} />
-              <span>Подсказки можно скрыть, чтобы сначала оценить вслепую</span>
+              <span>Ссылка на исходную задачу, если она есть в истории</span>
             </li>
           </ul>
         </div>
 
         <div className="history-box">
           <div className="history-box__head">
-            <span>Похожие задачи из истории</span>
+            <span>Пример похожих задач</span>
             <button
               type="button"
               onClick={() => setShowHistoryHints((prev) => !prev)}
               className="btn btn--ghost"
               style={{ fontSize: "0.75rem", padding: "0.25rem 0.5rem" }}
             >
-              {showHistoryHints ? "Скрыть подсказки" : "Показать подсказки"}
+              {showHistoryHints ? "Скрыть пример" : "Показать пример"}
             </button>
           </div>
 
@@ -127,7 +122,6 @@ export function LandingSections() {
                     }}
                   >
                     <span>Ошибка входа через SSO после обновления</span>
-                    <span style={{ color: "#10b981" }}>91%</span>
                   </div>
                   <p
                     style={{
@@ -167,7 +161,6 @@ export function LandingSections() {
                     }}
                   >
                     <span>Сброс пароля по e-mail</span>
-                    <span style={{ color: "#10b981" }}>78%</span>
                   </div>
                   <p
                     style={{
@@ -207,7 +200,6 @@ export function LandingSections() {
                     }}
                   >
                     <span>Сессия слетает на мобильных</span>
-                    <span style={{ color: "var(--text-muted)" }}>74%</span>
                   </div>
                   <p
                     style={{
@@ -240,7 +232,7 @@ export function LandingSections() {
               className="form-hint"
               style={{ textAlign: "center", padding: "1.5rem 0" }}
             >
-              Подсказки скрыты — команда оценивает задачу вслепую
+              Пример скрыт
             </p>
           )}
         </div>
@@ -249,11 +241,15 @@ export function LandingSections() {
         <div className="section-eyebrow">Обсуждение</div>
         <h2 className="section-heading">Расхождения видны сразу</h2>
         <p className="section-lead">
-          Когда все проголосовали или вышло время, карты открываются. Среднее,
-          медиана и разброс подскажут, кому стоит объяснить свою оценку.
+          После раскрытия команда видит оценки участников, среднее, минимум и
+          максимум. Ведущий фиксирует итог после обсуждения.
         </p>
 
-        <div className="discussion-grid">
+        <div
+          className="discussion-grid"
+          role="group"
+          aria-label="Пример раскрытых голосов"
+        >
           <div className="chart-card">
             <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
               <span className="badge badge--pill">
@@ -289,9 +285,9 @@ export function LandingSections() {
               <div className="chart-col">
                 <div
                   className="chart-bar chart-bar--accent"
-                  style={{ height: "42px" }}
+                  style={{ height: "72px" }}
                 >
-                  1
+                  2
                 </div>
                 <span>8</span>
               </div>
@@ -304,20 +300,20 @@ export function LandingSections() {
           <div className="stats-dark-card">
             <div className="stats-dark-grid">
               <div className="stat-tile">
-                <div className="stat-tile__label">Медиана</div>
-                <div className="stat-tile__val">5</div>
+                <div className="stat-tile__label">Голосов</div>
+                <div className="stat-tile__val">4</div>
               </div>
               <div className="stat-tile">
                 <div className="stat-tile__label">Среднее</div>
-                <div className="stat-tile__val">5,75</div>
+                <div className="stat-tile__val">6,5</div>
               </div>
               <div className="stat-tile">
-                <div className="stat-tile__label">Min / Max</div>
-                <div className="stat-tile__val">5 / 8</div>
+                <div className="stat-tile__label">Минимум</div>
+                <div className="stat-tile__val">5</div>
               </div>
               <div className="stat-tile">
-                <div className="stat-tile__label">Разброс</div>
-                <div className="stat-tile__val">3</div>
+                <div className="stat-tile__label">Максимум</div>
+                <div className="stat-tile__val">8</div>
               </div>
             </div>
 
@@ -339,10 +335,14 @@ export function LandingSections() {
                   flex: 1,
                 }}
               >
-                5 SP
+                Итоговый SP · 5
               </div>
-              <Link to={paths.newSession} className="btn btn--primary">
-                Зафиксировать
+              <Link
+                to={paths.newSession}
+                state={{ appReturnTo: paths.home }}
+                className="btn btn--primary"
+              >
+                Создать сессию
               </Link>
             </div>
           </div>
@@ -353,11 +353,15 @@ export function LandingSections() {
         <div>
           <h2 className="cta-banner__title">Следующее планирование — здесь</h2>
           <p className="cta-banner__sub">
-            Создайте сессию за минуту и отправьте ссылку команде
+            Создайте сессию и отправьте приглашение команде
           </p>
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
-          <Link to={paths.newSession} className="btn btn--primary">
+          <Link
+            to={paths.newSession}
+            state={{ appReturnTo: paths.home }}
+            className="btn btn--primary"
+          >
             Создать сессию
           </Link>
           <Link

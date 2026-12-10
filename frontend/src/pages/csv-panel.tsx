@@ -1,3 +1,6 @@
+import { useBeforeUnload } from "react-router";
+import { run } from "./app-controls";
+import { CsvFileInput } from "./csv-file-input";
 import { columnRoles, useCsvImport } from "../hooks/import/useCsvImport";
 import type { ColumnRole } from "../hooks/import/useCsvImport";
 
@@ -13,35 +16,49 @@ const labels: Record<ColumnRole, string> = {
   ATTRIBUTE: "Дополнительное поле",
 };
 
-export function CsvPanel({ sessionId }: { sessionId: string }) {
+export function CsvPanel({
+  sessionId,
+  afterImport,
+}: {
+  sessionId: string;
+  afterImport: () => Promise<unknown>;
+}) {
   const csv = useCsvImport(sessionId);
   const preview = csv.preview;
+  useBeforeUnload((event) => {
+    if (csv.shouldWarnBeforeUnload) event.preventDefault();
+  });
   return (
     <section className="card">
-      <div style={{ marginBottom: "0.75rem" }}>
-        <span className="badge badge--primary">Шаг 1 · загрузка бэклога</span>
-      </div>
       <h2 style={{ margin: "0 0 0.75rem", fontSize: "1.125rem" }}>
         Импорт задач из CSV
       </h2>
 
-      <label className="csv-dropzone">
-        <span>Файл CSV</span>
-        <input
-          type="file"
-          accept=".csv,text/csv"
-          disabled={!csv.canEdit}
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0];
-            event.currentTarget.value = "";
-            if (file) void csv.upload(file).catch(() => {});
-          }}
-        />
-        <span className="form-hint">
-          Поддерживается формат .csv с разделителем запятая или точка с запятой
-        </span>
-      </label>
+      <CsvFileInput
+        label="Файл CSV"
+        disabled={!csv.canEdit}
+        onFile={csv.upload}
+        hint="Используйте разделитель, настроенный на сервере."
+      />
 
+      {csv.isRestoring && (
+        <p role="status">Восстанавливаем серверный черновик…</p>
+      )}
+      {(csv.error || csv.recovery) && (
+        <button
+          className="btn btn--secondary"
+          type="button"
+          disabled={csv.isRestoring || !!csv.pending}
+          onClick={() =>
+            run(async () => {
+              await csv.refreshDraft();
+              await afterImport();
+            })
+          }
+        >
+          Перечитать черновик
+        </button>
+      )}
       {csv.pending && (
         <p
           role="status"
@@ -162,6 +179,7 @@ export function CsvPanel({ sessionId }: { sessionId: string }) {
             borderTop: "1px solid var(--border-color)",
           }}
         >
+          {preview && <h3>Предпросмотр импорта</h3>}
           {preview && (
             <p
               style={{
@@ -170,8 +188,8 @@ export function CsvPanel({ sessionId }: { sessionId: string }) {
                 margin: "0 0 0.5rem",
               }}
             >
-              Всего строк: {preview.totalRows}. Готовы к импорту:{" "}
-              {preview.validTasks}. Ошибочных: {preview.invalidRows}.
+              Пригодных строк {preview.validTasks}. Отклонено{" "}
+              {preview.invalidRows}.
             </p>
           )}
           {preview?.warning && (
@@ -231,7 +249,12 @@ export function CsvPanel({ sessionId }: { sessionId: string }) {
             type="button"
             className="btn btn--primary btn--full"
             disabled={!csv.canConfirm}
-            onClick={() => void csv.confirm().catch(() => {})}
+            onClick={() =>
+              run(async () => {
+                await csv.confirm();
+                await afterImport();
+              })
+            }
           >
             {csv.confirmationUncertain
               ? "Повторить подтверждение"

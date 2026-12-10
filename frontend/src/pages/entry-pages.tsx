@@ -4,10 +4,6 @@ import { paths } from "../app/paths";
 import { HeroDemoBoard } from "./landing/HeroDemoBoard";
 import { LandingSections } from "./landing/LandingSections";
 
-export { JoinPage } from "./auth/JoinPage";
-export { LoginPage } from "./auth/LoginPage";
-export { RegisterPage } from "./auth/RegisterPage";
-
 export function HomePage() {
   const navigate = useNavigate();
   const [inviteCode, setInviteCode] = useState("");
@@ -15,7 +11,7 @@ export function HomePage() {
   const handleCodeChange = (raw: string) => {
     const clean = raw
       .toUpperCase()
-      .replace(/[^A-Z0-9]/g, "")
+      .replace(/[^A-Z]/g, "")
       .slice(0, 6);
     setInviteCode(
       clean.length > 3 ? `${clean.slice(0, 3)}-${clean.slice(3)}` : clean,
@@ -34,16 +30,20 @@ export function HomePage() {
     <main className="page-container">
       <section className="landing-hero">
         <div>
-          <h1 className="landing-hero__title" style={{ marginTop: 0 }}>
+          <h1 className="landing-hero__title">
             Оценивайте задачи командой — с опорой на прошлый опыт
           </h1>
           <p className="landing-hero__desc">
             Ведущий создаёт сессию и делится ссылкой. Команда голосует картами
-            story points, а рядом с задачей появляются похожие задачи, которые
-            вы уже оценивали.
+            Story Points. Если ведущий загрузил историю оценок, рядом с текущей
+            задачей появятся похожие задачи.
           </p>
 
-          <Link to={paths.newSession} className="btn btn--primary btn--full">
+          <Link
+            to={paths.newSession}
+            state={{ appReturnTo: paths.home }}
+            className="btn btn--primary btn--full"
+          >
             <span>Создать сессию</span>
             <img
               src="/icons/arrow-right.svg"
@@ -72,7 +72,7 @@ export function HomePage() {
                 </button>
               </div>
               <span className="form-hint">
-                6 символов: латинские буквы и цифры. Код даёт ведущий.
+                Шесть латинских букв. Код даёт ведущий.
               </span>
             </label>
           </form>

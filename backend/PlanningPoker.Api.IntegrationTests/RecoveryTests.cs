@@ -24,8 +24,6 @@ public class RecoveryTests(TestApiFactory factory) : IClassFixture<TestApiFactor
             using var scope = isolated.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var migrator = db.GetService<IMigrator>();
-            await migrator.MigrateAsync("AddSessionCreationKey");
-
             using var client = await ApiClient.Login(isolated);
             var draft = await ApiClient.CreateSession(client);
             var uploaded = await CsvImportTests.Upload(client, draft, "Id,Title,SP\nA,First,");
@@ -33,6 +31,7 @@ public class RecoveryTests(TestApiFactory factory) : IClassFixture<TestApiFactor
             var confirmed = await ApiClient.CreateSession(client);
             var confirmedId = await CsvImportTests.Import(client, confirmed);
 
+            await migrator.MigrateAsync("AddSessionCreationKey");
             await migrator.MigrateAsync();
             using var stale = await client.PostAsJsonAsync($"/api/v1/sessions/{draft}/csv/import", new { previewId });
             Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);

@@ -1,25 +1,29 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, Navigate, useSearchParams } from "react-router";
 import { authPath, paths, safeHostReturnTo } from "../../app/paths";
+import { HostProfileRecovery } from "../../app/protected-route";
+import { useAppReturn } from "../../app/useAppReturn";
 import { useAuth } from "../../hooks/auth/useAuth";
 import type { RegisterInput } from "../../hooks/auth/useAuth";
 
 export function RegisterPage() {
   const auth = useAuth();
-  const navigate = useNavigate();
   const { register, handleSubmit } = useForm<RegisterInput>();
   const [params] = useSearchParams();
   const [showPassword, setShowPassword] = useState(false);
-  const loginPath = authPath(
-    paths.login,
-    safeHostReturnTo(params.get("returnTo")),
-  );
+  const returnTo = safeHostReturnTo(params.get("returnTo"));
+  const returnToLogin = useAppReturn(authPath(paths.login, returnTo));
+
+  if (auth.status === "checking" || auth.status === "unavailable")
+    return <HostProfileRecovery />;
+  if (auth.status === "authenticated")
+    return <Navigate replace to={returnTo} />;
 
   const submit = handleSubmit(async (values) => {
     try {
       await auth.register(values);
-      void navigate(loginPath, { replace: true });
+      void returnToLogin.go();
     } catch {
       // The hook exposes the error for the form.
     }
@@ -106,7 +110,9 @@ export function RegisterPage() {
               className="btn btn--primary btn--full"
               style={{ marginTop: "0.25rem" }}
             >
-              {auth.registerState.isPending ? "Создаём аккаунт" : "Зарегистрироваться"}
+              {auth.registerState.isPending
+                ? "Создаём аккаунт"
+                : "Зарегистрироваться"}
             </button>
           </fieldset>
         </form>
@@ -118,10 +124,7 @@ export function RegisterPage() {
         )}
 
         <div className="auth-footer">
-          Уже есть аккаунт?{" "}
-          <Link replace to={loginPath}>
-            Войти
-          </Link>
+          Уже есть аккаунт? <Link {...returnToLogin.linkProps}>Войти</Link>
         </div>
       </div>
     </main>
