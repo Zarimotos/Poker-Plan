@@ -12,14 +12,17 @@ import type { CurrentTask } from "../src/hooks/sessions/useVoting";
 import { sessionFixtures } from "./host";
 
 const session = sessionFixtures.IN_PROGRESS;
-const common = {
-  sessionId: session.id,
+const previewFields = {
   description: null,
   youtrackUrl: null,
   priority: null,
   notes: null,
   tags: [],
   attributes: {},
+};
+const common = {
+  ...previewFields,
+  sessionId: session.id,
   createdAt: session.createdAt,
   updatedAt: session.updatedAt,
 };
@@ -105,7 +108,7 @@ export const csvPreview: CsvPreview = {
     "Старые SP игнорируются. При экспорте выбранная колонка получит итоговые SP.",
   tasks: [
     {
-      ...common,
+      ...previewFields,
       externalId: tasks[0].externalId,
       title: tasks[0].title,
       rowNumber: 2,
@@ -113,7 +116,7 @@ export const csvPreview: CsvPreview = {
       errors: [],
     },
     {
-      ...common,
+      ...previewFields,
       externalId: tasks[1].externalId,
       title: tasks[1].title,
       rowNumber: 3,
@@ -121,7 +124,7 @@ export const csvPreview: CsvPreview = {
       errors: [],
     },
     {
-      ...common,
+      ...previewFields,
       externalId: tasks[1].externalId,
       title: "",
       rowNumber: 4,

@@ -7,6 +7,6 @@ export default defineConfig({
   preview: { host: "localhost", port: 5173, strictPort: true },
   test: {
     environment: "jsdom",
-    exclude: [...configDefaults.exclude, ".cache/**"],
+    exclude: [...configDefaults.exclude, ".cache/**", "e2e/**"],
   },
 });

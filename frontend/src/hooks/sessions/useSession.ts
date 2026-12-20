@@ -58,6 +58,7 @@ export function useSession(sessionId: string | undefined) {
     async refresh() {
       if (!enabled) return undefined;
       const result = (await query.refetch({ throwOnError: true })).data;
+      await runAsHost(async () => {});
       if (result?.denied) throw result.denied;
       return result?.data;
     },

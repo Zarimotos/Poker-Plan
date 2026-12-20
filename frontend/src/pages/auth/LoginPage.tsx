@@ -1,19 +1,23 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { Link, Navigate, useSearchParams } from "react-router";
+import { Link, Navigate, useLocation, useSearchParams } from "react-router";
 import { authPath, paths, safeHostReturnTo } from "../../app/paths";
+import { HostProfileRecovery } from "../../app/protected-route";
 import { useAuth } from "../../hooks/auth/useAuth";
 import type { LoginInput } from "../../hooks/auth/useAuth";
 
 export function LoginPage() {
   const auth = useAuth();
+  const { state } = useLocation();
   const { register, handleSubmit } = useForm<LoginInput>();
   const [params] = useSearchParams();
   const [showPassword, setShowPassword] = useState(false);
   const returnTo = safeHostReturnTo(params.get("returnTo"));
 
+  if (auth.status === "checking" || auth.status === "unavailable")
+    return <HostProfileRecovery />;
   if (auth.status === "authenticated")
-    return <Navigate replace to={returnTo} />;
+    return <Navigate replace to={returnTo} state={state} />;
 
   const submit = handleSubmit(async (values) => {
     await auth.login(values).catch(() => {});
@@ -96,7 +100,10 @@ export function LoginPage() {
 
         <div className="auth-footer">
           Ещё нет аккаунта ведущего?{" "}
-          <Link replace to={authPath(paths.register, returnTo)}>
+          <Link
+            to={authPath(paths.register, returnTo)}
+            state={{ appReturnTo: authPath(paths.login, returnTo) }}
+          >
             Зарегистрироваться
           </Link>
         </div>

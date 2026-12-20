@@ -1,20 +1,6 @@
 import { useState } from "react";
 
-const DEMO_CARDS = [
-  "0",
-  "½",
-  "1",
-  "2",
-  "3",
-  "5",
-  "8",
-  "13",
-  "20",
-  "40",
-  "100",
-  "?",
-  "☕",
-];
+const DEMO_CARDS = ["0", "½", "1", "2", "3", "5", "8", "13", "20", "40", "100"];
 
 export function HeroDemoBoard() {
   const [selectedCard, setSelectedCard] = useState("5");
@@ -24,17 +10,7 @@ export function HeroDemoBoard() {
       <div className="demo-board">
         <div className="demo-board__top">
           <span>Спринт #14 · Задача 3 из 12</span>
-          <span
-            className="demo-timer"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "0.3rem",
-            }}
-          >
-            <img src="/icons/timer-green.svg" alt="" width={13} height={13} />
-            <span>04:12</span>
-          </span>
+          <span>Пример голосования</span>
         </div>
 
         <div className="demo-board__grid">
@@ -44,14 +20,12 @@ export function HeroDemoBoard() {
               <div>Ошибка входа через SSO</div>
               <div className="demo-sim-card__foot">
                 <span>5 SP</span>
-                <span style={{ color: "#34d399" }}>91%</span>
               </div>
             </div>
             <div className="demo-sim-card">
               <div>Сброс пароля по e-mail</div>
               <div className="demo-sim-card__foot">
                 <span>3 SP</span>
-                <span style={{ color: "#34d399" }}>78%</span>
               </div>
             </div>
           </div>
@@ -101,14 +75,12 @@ export function HeroDemoBoard() {
               <div>Сессия слетает на мобильных</div>
               <div className="demo-sim-card__foot">
                 <span>8 SP</span>
-                <span style={{ color: "#a1a1aa" }}>74%</span>
               </div>
             </div>
             <div className="demo-sim-card">
               <div>Двухфакторный вход</div>
               <div className="demo-sim-card__foot">
                 <span>13 SP</span>
-                <span style={{ color: "#a1a1aa" }}>62%</span>
               </div>
             </div>
           </div>
@@ -119,12 +91,12 @@ export function HeroDemoBoard() {
             <span className="demo-voter-chip">
               <span className="demo-voter-avatar">АС</span>
               <span>Аня</span>
-              <span className="demo-voter-score">5</span>
+              <span style={{ color: "#a1a1aa" }}>проголосовала</span>
             </span>
             <span className="demo-voter-chip">
               <span className="demo-voter-avatar">БК</span>
               <span>Борис</span>
-              <span className="demo-voter-score">8</span>
+              <span style={{ color: "#a1a1aa" }}>проголосовал</span>
             </span>
             <span className="demo-voter-chip">
               <span className="demo-voter-avatar">ВП</span>
@@ -133,11 +105,11 @@ export function HeroDemoBoard() {
             </span>
             <span
               className="demo-voter-chip"
-              style={{ border: "1px solid #d9531e" }}
+              style={{ border: "1px solid var(--primary)" }}
             >
               <span
                 className="demo-voter-avatar"
-                style={{ background: "#d9531e" }}
+                style={{ background: "var(--primary)" }}
               >
                 ВЫ
               </span>
@@ -146,20 +118,11 @@ export function HeroDemoBoard() {
                 className="demo-voter-score"
                 style={{ display: "inline-flex", alignItems: "center" }}
               >
-                {selectedCard === "☕" ? (
-                  <img
-                    src="/icons/coffee.svg"
-                    alt="Кофе"
-                    width={13}
-                    height={13}
-                  />
-                ) : (
-                  selectedCard
-                )}
+                {selectedCard}
               </span>
             </span>
           </div>
-          <span style={{ color: "#a1a1aa" }}>3 из 4 проголосовали</span>
+          <span style={{ color: "#a1a1aa" }}>2 из 4 проголосовали</span>
         </div>
 
         <div className="demo-cards">
@@ -167,6 +130,7 @@ export function HeroDemoBoard() {
             <button
               key={card}
               type="button"
+              aria-pressed={card === selectedCard}
               onClick={() => setSelectedCard(card)}
               className={
                 card === selectedCard
@@ -174,16 +138,7 @@ export function HeroDemoBoard() {
                   : "demo-card-btn"
               }
             >
-              {card === "☕" ? (
-                <img
-                  src="/icons/coffee.svg"
-                  alt="Кофе"
-                  width={14}
-                  height={14}
-                />
-              ) : (
-                card
-              )}
+              {card}
             </button>
           ))}
         </div>
@@ -197,7 +152,7 @@ export function HeroDemoBoard() {
           marginTop: "0.625rem",
         }}
       >
-        Нажмите на карту — так выглядит голосование
+        Нажмите на карту, чтобы попробовать выбрать оценку
       </p>
     </div>
   );

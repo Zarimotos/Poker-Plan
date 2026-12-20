@@ -11,6 +11,8 @@ public class PokerSession
     [System.Text.Json.Serialization.JsonIgnore]
     public string? CreationKey { get; set; }
     public SessionStatus Status { get; set; } = SessionStatus.CREATED;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public long Revision { get; set; }
 }
 
 public enum SessionStatus { CREATED, TASKS_IMPORTED, IN_PROGRESS, COMPLETED }

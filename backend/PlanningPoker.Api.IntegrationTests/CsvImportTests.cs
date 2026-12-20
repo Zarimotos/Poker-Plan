@@ -92,6 +92,38 @@ public class CsvImportTests(TestApiFactory factory) : IClassFixture<TestApiFacto
     }
 
     [Fact]
+    public async Task ImportPreservesMultilineTextInPreviewAndStoredSource()
+    {
+        using var owner = await ApiClient.Login(factory);
+        var session = await ApiClient.CreateSession(owner);
+        const string description = "  First\r\n\r\n \t \nSecond  ";
+        const string notes = "\n  \r\nNote\t";
+        var previewId = await Upload(owner, session,
+            $"Id,Title,SP,Description,Notes\r\nA,First,old,\"{description}\",\"{notes}\"");
+        ColumnMapping[] mapping = [.. Mapping, new(3, "DESCRIPTION"), new(4, "NOTES")];
+        var path = $"/api/v1/sessions/{session}/csv";
+        using var mapped = await owner.PutAsJsonAsync(path + "/preview", new { previewId, mapping });
+        mapped.EnsureSuccessStatusCode();
+        var preview = await mapped.Content.ReadFromJsonAsync<JsonElement>();
+        var task = Assert.Single(preview.GetProperty("tasks").EnumerateArray());
+        Assert.Equal(description, task.GetProperty("description").GetString());
+        Assert.Equal(notes, task.GetProperty("notes").GetString());
+        string[] expectedSource = ["A", "First", "old", description, notes];
+        Assert.Equal(expectedSource, task.GetProperty("sourceValues").Deserialize<string[]>());
+
+        previewId = preview.GetProperty("previewId").GetGuid();
+        using var confirmed = await owner.PostAsJsonAsync(path + "/import", new { previewId });
+        Assert.Equal(HttpStatusCode.Created, confirmed.StatusCode);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var saved = await db.Tasks.SingleAsync(item => item.SessionId == session);
+        Assert.Equal(description, saved.Description);
+        Assert.Equal(notes, saved.Notes);
+        Assert.Equal(expectedSource, JsonSerializer.Deserialize<string[]>(saved.SourceValuesJson));
+    }
+
+    [Fact]
     public async Task Remapping_RejectsOldConfirmationAndLateWrites()
     {
         using var firstTab = await ApiClient.Login(factory);
@@ -158,6 +190,7 @@ public class CsvParserTests
     [InlineData("")]
     [InlineData("A,B,C")]
     [InlineData("A,B,C\n\"unclosed,value")]
+    [InlineData("A,B,C\n1,\"closed\"garbage,old")]
     public void InvalidFile_IsRejected(string csv) => Assert.Throws<PlanningPoker.Api.Infrastructure.ApiException>(() => parser.Parse(csv));
 
     [Fact]
@@ -168,6 +201,16 @@ public class CsvParserTests
         Assert.Equal(4, document.Rows[1].RowNumber);
         var preview = new CsvValidator().Validate(Guid.NewGuid(), document, CsvImportTests.Mapping.ToList());
         Assert.Equal(2, preview.ValidTasks);
+    }
+
+    [Fact]
+    public void BlankLinesOutsideRecordsAreSkippedWithoutLosingPhysicalRowNumbers()
+    {
+        var document = parser.Parse(" \t\r\nId,Title,SP\r1,\"First\r\n\r\n  \nLast\",\n\t \r\n2,,");
+        Assert.Equal(new[] { 3, 8 }, document.Rows.Select(row => row.RowNumber));
+        Assert.Equal("First\r\n\r\n  \nLast", document.Rows[0].Values[1]);
+        var preview = new CsvValidator().Validate(Guid.NewGuid(), document, CsvImportTests.Mapping.ToList());
+        Assert.Equal(8, Assert.Single(preview.Tasks, task => !task.IsValid).RowNumber);
     }
 
     [Fact]

@@ -1,5 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { PropsWithChildren } from "react";
 import {
   authApi,
@@ -19,54 +25,54 @@ import {
   writeHostCredentials,
 } from "./host-session-storage";
 import type { HostCredentials } from "./host-session-storage";
+import { createHostAuthorization } from "./host-authorization";
 
 const profileKey = ["host", "profile"] as const;
 const idleAction: AuthAction = { isPending: false, error: null };
 
-function authRequired() {
-  return new ApiError("client", "AUTH_REQUIRED", "Необходим вход.");
-}
-
 export function AuthProvider({ children }: PropsWithChildren) {
   const queryClient = useQueryClient();
-  const [credentials, setCredentials] = useState(readHostCredentials);
-  const currentCredentials = useRef(credentials);
   const pendingAction = useRef<AbortController | null>(null);
   const [action, setAction] = useState<
     (AuthAction & { kind: "login" | "register" }) | null
   >(null);
 
+  const [authorization] = useState(() =>
+    createHostAuthorization(
+      readHostCredentials(),
+      async (refreshToken) => {
+        const pair = await authApi.refresh(refreshToken);
+        return {
+          accessToken: pair.accessToken,
+          refreshToken: pair.refreshToken,
+          expiresAt: Date.now() + pair.expiresIn * 1000,
+        };
+      },
+      writeHostCredentials,
+      () => {
+        queryClient.removeQueries({
+          predicate: (entry) =>
+            entry.queryKey[0] === "host" ||
+            (entry.queryKey[0] === "room" && entry.queryKey[1] === "HOST"),
+        });
+      },
+    ),
+  );
+  const { credentials, identity, tokenVersion } = useSyncExternalStore(
+    authorization.subscribe,
+    authorization.snapshot,
+  );
+  const runAsHost = useCallback(
+    <T,>(operation: (token: string) => Promise<T>) =>
+      authorization.run(operation, identity),
+    [authorization, identity],
+  );
   const replaceCredentials = useCallback(
     (next: HostCredentials | null, profile?: HostProfile) => {
-      currentCredentials.current = next;
-      queryClient.clear();
+      authorization.replace(next);
       if (profile) queryClient.setQueryData(profileKey, profile);
-      writeHostCredentials(next);
-      setCredentials(next);
     },
-    [queryClient],
-  );
-
-  const runAsHost = useCallback(
-    async <T,>(operation: (token: string) => Promise<T>): Promise<T> => {
-      if (!credentials || currentCredentials.current !== credentials)
-        throw authRequired();
-      if (credentials.expiresAt <= Date.now()) {
-        replaceCredentials(null);
-        throw authRequired();
-      }
-      try {
-        const result = await operation(credentials.accessToken);
-        if (currentCredentials.current !== credentials) throw authRequired();
-        return result;
-      } catch (error) {
-        if (currentCredentials.current !== credentials) throw authRequired();
-        if (error instanceof ApiError && error.status === 401)
-          replaceCredentials(null);
-        throw error;
-      }
-    },
-    [credentials, replaceCredentials],
+    [authorization, queryClient],
   );
 
   const profile = useQuery<HostProfile, ApiError>({
@@ -77,16 +83,19 @@ export function AuthProvider({ children }: PropsWithChildren) {
   });
 
   useEffect(() => {
-    if (!credentials) return;
+    if (!credentials || credentials.expiresAt <= Date.now()) return;
     const delay = Math.min(
       Math.max(0, credentials.expiresAt - Date.now()),
       2_147_483_647,
     );
     const timeout = window.setTimeout(() => {
-      if (currentCredentials.current === credentials) replaceCredentials(null);
+      if (authorization.read() !== credentials) return;
+      if (credentials.refreshToken)
+        void runAsHost(async () => {}).catch(() => {});
+      else replaceCredentials(null);
     }, delay);
     return () => window.clearTimeout(timeout);
-  }, [credentials, replaceCredentials]);
+  }, [authorization, credentials, replaceCredentials, runAsHost]);
 
   useEffect(() => () => pendingAction.current?.abort(), []);
 
@@ -152,7 +161,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
         });
       const expiresAt = Date.now() + signedIn.expiresIn * 1000;
       signal.throwIfAborted();
-      const next = { accessToken: signedIn.accessToken, expiresAt };
+
+      const next = {
+        accessToken: signedIn.accessToken,
+        refreshToken: signedIn.refreshToken,
+        expiresAt,
+      };
       writeHostCredentials(next);
       try {
         const user = await authApi.getProfile(next.accessToken, signal);
@@ -187,6 +201,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     pendingAction.current?.abort();
     pendingAction.current = null;
     setAction(null);
+
     replaceCredentials(null);
   }
 
@@ -203,6 +218,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     <AuthContext.Provider
       value={{
         runAsHost,
+        hostConnectionVersion: tokenVersion,
         auth: {
           status,
           user: credentials ? (profile.data ?? null) : null,
@@ -213,7 +229,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
           register,
           logout,
           async refreshProfile() {
-            if (currentCredentials.current) await profile.refetch();
+            if (authorization.read()) await profile.refetch();
           },
         },
       }}

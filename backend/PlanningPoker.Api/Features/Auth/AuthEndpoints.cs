@@ -1,8 +1,12 @@
 using System.Net.Mail;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using PlanningPoker.Api.Contracts;
 using PlanningPoker.Api.Data;
@@ -12,6 +16,7 @@ using PlanningPoker.Api.Models;
 namespace PlanningPoker.Api.Features.Auth;
 
 public record LoginRequest(string Email, string Password);
+public record RefreshRequest(string RefreshToken);
 public record UserResponse(Guid Id, string DisplayName, string Email);
 
 public static class AuthEndpoints
@@ -20,12 +25,13 @@ public static class AuthEndpoints
     {
         group.MapPost("/register", Register).RequireRateLimiting("auth");
         group.MapPost("/login", Login).RequireRateLimiting("auth");
+        group.MapPost("/refresh", Refresh).RequireRateLimiting("auth");
         group.MapGet("/me", async (ClaimsPrincipal principal, AppDbContext db, CancellationToken ct) =>
         {
             var id = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
             var user = await db.Users.FindAsync([id], ct);
             return user is null ? Results.Unauthorized() : Results.Ok(ToResponse(user));
-        }).RequireAuthorization();
+        }).RequireAuthorization("HostAccount");
         return group;
     }
 
@@ -70,6 +76,51 @@ public static class AuthEndpoints
             user.PasswordHash = hasher.HashPassword(user, request.Password);
             await db.SaveChangesAsync(ct);
         }
+        return SignIn(user);
+    }
+
+    private static async Task<IResult> Refresh(RefreshRequest request, AppDbContext db,
+        IOptionsMonitor<BearerTokenOptions> options, TimeProvider clock, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(request.RefreshToken) || request.RefreshToken.Length > 8192)
+            return Results.Unauthorized();
+        byte[] tokenBytes;
+        try
+        {
+            tokenBytes = WebEncoders.Base64UrlDecode(request.RefreshToken);
+        }
+        catch (FormatException)
+        {
+            return Results.Unauthorized();
+        }
+        var canonicalToken = WebEncoders.Base64UrlEncode(tokenBytes);
+        if (!string.Equals(request.RefreshToken, canonicalToken, StringComparison.Ordinal))
+            return Results.Unauthorized();
+        var protector = options.Get(BearerTokenDefaults.AuthenticationScheme).RefreshTokenProtector;
+        var ticket = protector.Unprotect(request.RefreshToken);
+        var now = clock.GetUtcNow();
+        if (ticket?.Properties.ExpiresUtc is not { } expiration || expiration <= now ||
+            !Guid.TryParse(ticket.Principal.FindFirstValue(ClaimTypes.NameIdentifier), out var id))
+            return Results.Unauthorized();
+        var user = await db.Users.FindAsync([id], ct);
+        if (user is null) return Results.Unauthorized();
+
+        var hash = Convert.ToHexString(SHA256.HashData(tokenBytes));
+        // Existing consumption records used the encoded token issued by the server.
+        var legacyHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonicalToken)));
+        // The unique key gives a single winner even when the same token reaches two replicas.
+        var consumed = await db.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            INSERT INTO "UsedRefreshTokens" ("Id", "ExpiresAt")
+            SELECT {hash}, {expiration}
+            WHERE NOT EXISTS (SELECT 1 FROM "UsedRefreshTokens" WHERE "Id" = {legacyHash})
+            ON CONFLICT DO NOTHING
+            """, ct);
+        return consumed == 1 ? SignIn(user) : Results.Unauthorized();
+    }
+
+    private static IResult SignIn(User user)
+    {
         var identity = new ClaimsIdentity([
             new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new Claim(ClaimTypes.Name, user.DisplayName)], BearerTokenDefaults.AuthenticationScheme);

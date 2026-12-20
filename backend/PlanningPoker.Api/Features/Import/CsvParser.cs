@@ -1,6 +1,5 @@
 using System.Text;
 using Microsoft.Extensions.Options;
-using Microsoft.VisualBasic.FileIO;
 using PlanningPoker.Api.Infrastructure;
 
 namespace PlanningPoker.Api.Features.Import;
@@ -17,7 +16,9 @@ public sealed class CsvParser(IOptions<CsvOptions> options)
         await file.CopyToAsync(buffer, ct);
         try
         {
-            var text = new UTF8Encoding(false, true).GetString(buffer.ToArray()).TrimStart('\uFEFF');
+            var text = new UTF8Encoding(false, true).GetString(buffer.ToArray());
+            if (text.StartsWith('\uFEFF'))
+                text = text[1..];
             return Parse(text, ct);
         }
         catch (DecoderFallbackException)
@@ -30,36 +31,104 @@ public sealed class CsvParser(IOptions<CsvOptions> options)
     {
         if (text.Contains('\0'))
             throw new ApiException(400, "FILE_INVALID_FORMAT", "CSV содержит недопустимый нулевой символ.");
-        // TextFieldParser skips blank physical lines as part of ReadFields.
-        var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-        using var parser = new TextFieldParser(new StringReader(text));
-        parser.SetDelimiters(",");
-        parser.HasFieldsEnclosedInQuotes = true;
-        parser.TrimWhiteSpace = false;
-        try
+        var delimiter = options.Value.Delimiter;
+        string[]? headers = null;
+        var rows = new List<CsvRow>();
+        var position = 0;
+        var line = 1;
+        while (position < text.Length)
         {
-            var headers = parser.ReadFields();
-            if (headers is null) throw Empty();
-            var rows = new List<CsvRow>();
-            while (!parser.EndOfData)
+            ct.ThrowIfCancellationRequested();
+            var firstContent = SkipInlineWhitespace(text, position);
+            if (firstContent == text.Length) break;
+            if (IsLineEnding(text[firstContent]))
+            {
+                position = firstContent + LineEndingLength(text, firstContent);
+                line++;
+                continue;
+            }
+
+            var rowNumber = line;
+            var fields = new List<string>();
+            while (true)
             {
                 ct.ThrowIfCancellationRequested();
-                var line = checked((int)parser.LineNumber);
-                while (line <= lines.Length && string.IsNullOrWhiteSpace(lines[line - 1]))
-                    line++;
-                var fields = parser.ReadFields();
-                if (fields is not null) rows.Add(new CsvRow(line, fields));
-                if (rows.Count > options.Value.MaxTasks)
-                    throw new ApiException(400, "TOO_MANY_TASKS", $"Допустимо не более {options.Value.MaxTasks} задач.");
+                fields.Add(ReadField(text, delimiter, ref position, ref line));
+                if (position == text.Length || text[position] != delimiter) break;
+                position++;
             }
-            if (rows.Count == 0) throw Empty();
-            return new CsvDocument(headers, rows);
+            if (position < text.Length)
+            {
+                position += LineEndingLength(text, position);
+                line++;
+            }
+
+            if (headers is null)
+                headers = fields.ToArray();
+            else
+                rows.Add(new CsvRow(rowNumber, fields.ToArray()));
+            if (rows.Count > options.Value.MaxTasks)
+                throw new ApiException(400, "TOO_MANY_TASKS", $"Допустимо не более {options.Value.MaxTasks} задач.");
         }
-        catch (MalformedLineException)
-        {
-            throw new ApiException(400, "FILE_INVALID_FORMAT", "Не удалось прочитать CSV. Проверьте кавычки и разделители.");
-        }
+
+        if (headers is null || rows.Count == 0) throw Empty();
+        return new CsvDocument(headers, rows, delimiter);
     }
+
+    private static string ReadField(string text, char delimiter, ref int position, ref int line)
+    {
+        var firstContent = SkipInlineWhitespace(text, position);
+        if (firstContent == text.Length || text[firstContent] != '"')
+        {
+            var start = position;
+            while (position < text.Length && !IsFieldBoundary(text[position], delimiter))
+                position++;
+            return text[start..position];
+        }
+
+        position = firstContent + 1;
+        var value = new StringBuilder();
+        while (position < text.Length)
+        {
+            var character = text[position++];
+            if (character == '"')
+            {
+                if (position == text.Length || text[position] != '"')
+                {
+                    position = SkipInlineWhitespace(text, position);
+                    if (position < text.Length && !IsFieldBoundary(text[position], delimiter)) throw Malformed();
+                    return value.ToString();
+                }
+                position++;
+            }
+            else if (IsLineEnding(character))
+            {
+                var start = position - 1;
+                var length = LineEndingLength(text, start);
+                value.Append(text, start, length);
+                position = start + length;
+                line++;
+                continue;
+            }
+            value.Append(character);
+        }
+        throw Malformed();
+    }
+
+    private static int SkipInlineWhitespace(string text, int position)
+    {
+        while (position < text.Length && !IsLineEnding(text[position]) && char.IsWhiteSpace(text[position]))
+            position++;
+        return position;
+    }
+
+    private static bool IsFieldBoundary(char character, char delimiter) => character == delimiter || IsLineEnding(character);
+    private static bool IsLineEnding(char character) => character is '\r' or '\n';
+    private static int LineEndingLength(string text, int position) =>
+        text[position] == '\r' && position + 1 < text.Length && text[position + 1] == '\n' ? 2 : 1;
+
+    private static ApiException Malformed() =>
+        new(400, "FILE_INVALID_FORMAT", "Не удалось прочитать CSV. Проверьте кавычки и разделители.");
 
     private static ApiException Empty() => new(400, "FILE_EMPTY", "Файл пустой или не содержит задач.");
 }

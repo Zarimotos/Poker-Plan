@@ -1,5 +1,5 @@
 import { sessionIdSchema } from "../api/sessions/sessions";
-import type { Session } from "../api/sessions/sessions";
+import type { Session, SessionFilter } from "../api/sessions/sessions";
 
 const appOrigin = "https://planning-poker.invalid";
 
@@ -8,6 +8,11 @@ export const paths = {
   login: "/login",
   register: "/register",
   join: "/join",
+  t1: "/t1",
+  t1Login: "/t1/login",
+  t1Register: "/t1/register",
+  sessionList: "/sessions",
+  participant: (id: string) => `/rooms/${encodeURIComponent(id)}`,
   newSession: "/sessions/new",
   session: (sessionId: string) => `/sessions/${encodeURIComponent(sessionId)}`,
   estimate: (sessionId: string) =>
@@ -21,16 +26,19 @@ export function safeHostReturnTo(value: string | null): string {
     return paths.newSession;
   try {
     const url = new URL(value, appOrigin);
-    const match = /^\/sessions\/([^/]+)(?:\/(estimate|summary))?\/?$/i.exec(
-      url.pathname,
+    const pathname = url.pathname
+      .replace(/\/+$/, "")
+      .replace(/^\/t1(?=\/sessions\/)/i, "");
+    const match = /^\/sessions\/([^/]+)(?:\/(estimate|summary))?$/.exec(
+      pathname,
     );
     if (
       url.origin === appOrigin &&
-      match &&
-      (sessionIdSchema.safeParse(match[1]).success ||
-        (match[1]?.toLowerCase() === "new" && !match[2]))
+      (pathname === paths.sessionList ||
+        pathname === paths.newSession ||
+        (match && sessionIdSchema.safeParse(match[1]).success))
     ) {
-      return `${url.pathname}${url.search}${url.hash}`;
+      return `${pathname}${url.search}${url.hash}`;
     }
   } catch {
     // A malformed return URL falls back to the session form.
@@ -44,8 +52,21 @@ export function hostSessionPath(session: Pick<Session, "id" | "status">) {
   return paths.session(session.id);
 }
 
+export function readSessionFilter(search: string): SessionFilter {
+  const status = new URLSearchParams(search).get("status");
+  return status === "active" || status === "completed" ? status : "all";
+}
+
+export function sessionFilterSearch(filter: SessionFilter) {
+  return filter === "all" ? "" : `?status=${filter}`;
+}
+
 export function authPath(
-  path: typeof paths.login | typeof paths.register,
+  path:
+    | typeof paths.login
+    | typeof paths.register
+    | typeof paths.t1Login
+    | typeof paths.t1Register,
   returnTo: string,
 ) {
   return `${path}?${new URLSearchParams({ returnTo: safeHostReturnTo(returnTo) })}`;

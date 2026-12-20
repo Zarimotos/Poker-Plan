@@ -14,7 +14,7 @@ export const taskFields = {
   tags: z.array(z.string()),
   attributes: z.record(z.string(), z.string()),
 };
-const taskSchema = z.object({
+export const taskSchema = z.object({
   ...taskFields,
   id: z.uuid(),
   sessionId: z.uuid(),

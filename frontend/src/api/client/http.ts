@@ -14,12 +14,15 @@ const defaultMessages: Partial<Record<number, string>> = {
   409: "Состояние изменилось. Обновите данные.",
   413: "Файл превышает допустимый размер.",
   415: "Формат файла не поддерживается.",
+  422: "Проверьте содержимое загруженного файла.",
   429: "Слишком много запросов. Повторите позже.",
+  500: "Сервер не смог выполнить запрос. Повторите позже.",
   503: "Сервис временно недоступен.",
   504: "Сервер не ответил вовремя.",
 };
 
 interface RequestOptions {
+  download?: boolean;
   method?: "GET" | "POST" | "PUT" | "DELETE";
   token?: string;
   body?: unknown;
@@ -72,9 +75,15 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
+export type Download = { file: Blob; contentDisposition: string | null };
+
 export function createHttpClient(baseUrl: string) {
   const base = apiBaseUrl(baseUrl);
 
+  async function request(
+    path: `/${string}`,
+    options: RequestOptions & { download: true },
+  ): Promise<Download>;
   async function request<T>(
     path: `/${string}`,
     options: RequestOptions & { schema: z.ZodType<T> },
@@ -87,6 +96,7 @@ export function createHttpClient(baseUrl: string) {
     path: `/${string}`,
     {
       method = "GET",
+      download,
       token,
       body,
       signal,
@@ -96,7 +106,7 @@ export function createHttpClient(baseUrl: string) {
     }: RequestOptions & {
       schema?: z.ZodType<T>;
     } = {},
-  ): Promise<T | void> {
+  ): Promise<T | Download | void> {
     signal?.throwIfAborted();
     if (
       !Number.isInteger(timeoutMs) ||
@@ -110,7 +120,10 @@ export function createHttpClient(baseUrl: string) {
       );
     }
     const headers = new Headers(initialHeaders);
-    headers.set("Accept", "application/json");
+    headers.set(
+      "Accept",
+      download ? "text/csv, application/json" : "application/json",
+    );
     if (token) headers.set("Authorization", `Bearer ${token}`);
 
     let payload: BodyInit | undefined;
@@ -158,6 +171,20 @@ export function createHttpClient(baseUrl: string) {
         aborted,
       ]);
       response = received;
+      if (response.ok && download) {
+        if (
+          !/^text\/csv(?:\s*;|$)/i.test(
+            response.headers.get("content-type") ?? "",
+          )
+        ) {
+          throw invalidResponse(response.status);
+        }
+        const file = await Promise.race([response.blob(), aborted]);
+        return {
+          file,
+          contentDisposition: response.headers.get("content-disposition"),
+        };
+      }
       if (!response.ok || (schema && response.status !== 204)) {
         data = await Promise.race([readJson(response), aborted]);
       }
@@ -166,6 +193,7 @@ export function createHttpClient(baseUrl: string) {
       }
     } catch (error) {
       if (controller.signal.aborted) throw controller.signal.reason;
+      if (error instanceof ApiError) throw error;
       if (
         signal?.aborted ||
         (error instanceof DOMException && error.name === "AbortError")
@@ -194,6 +222,7 @@ export function createHttpClient(baseUrl: string) {
           : (defaultMessages[response.status] ??
               "Не удалось выполнить запрос."),
         response.status,
+        data,
       );
     }
     if (!schema) return;
@@ -203,7 +232,7 @@ export function createHttpClient(baseUrl: string) {
     return result.data;
   }
 
-  return { request };
+  return { request, base };
 }
 
 export const http = createHttpClient(

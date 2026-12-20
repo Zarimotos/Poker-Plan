@@ -53,14 +53,11 @@
 
 .join-inline__input {
   flex: 1;
-  padding: 0.625rem 0.875rem;
-  border: 1px solid #d4cec4;
-  border-radius: var(--radius-md);
+  min-width: 0;
   font-family: monospace;
   font-size: 1rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  background: var(--bg-surface);
 }
 
 /* Тёмный интерактивный виджет-демо */

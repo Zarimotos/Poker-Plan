@@ -1,28 +1,41 @@
-import { Link, Outlet, useLocation, useNavigation } from "react-router";
-import type { RouteObject } from "react-router";
-import { CreateSessionPage, HostSessionPage } from "../pages/session-pages";
 import {
-  HomePage,
-  JoinPage,
-  LoginPage,
-  RegisterPage,
-} from "../pages/entry-pages";
-import { paths } from "./paths";
+  Link,
+  Navigate,
+  Outlet,
+  useLocation,
+  useNavigation,
+  useParams,
+  useSearchParams,
+} from "react-router";
+import type { RouteObject } from "react-router";
+import { CreateSessionPage } from "../pages/session-pages";
+import { LoginPage } from "../pages/auth/LoginPage";
+import { RegisterPage } from "../pages/auth/RegisterPage";
+import { HomePage } from "../pages/entry-pages";
+import {
+  authPath,
+  paths,
+  readSessionFilter,
+  sessionFilterSearch,
+} from "./paths";
 import { RequireHost } from "./protected-route";
 import { useAuth } from "../hooks/auth/useAuth";
+import { JoinPage } from "../pages/join-page";
+import { SessionsPage } from "../pages/sessions-page";
 
 function RootLayout() {
   const navigation = useNavigation();
   const location = useLocation();
   const auth = useAuth();
   const isHomePage = location.pathname === paths.home;
+  const isGuest = /^\/(?:join|rooms)(?:\/|$)/i.test(location.pathname);
 
   return (
     <>
       <header className="app-header">
         <div className="app-header__inner">
           <Link to={paths.home} className="app-brand">
-            <img src="/logo.svg" alt="Planning Poker" width={28} height={28} />
+            <img src="/logo.svg" alt="" width={28} height={28} />
             <span>Planning Poker</span>
           </Link>
 
@@ -34,11 +47,20 @@ function RootLayout() {
             </nav>
           )}
 
-          <div
-            style={{ display: "flex", alignItems: "center", gap: "0.625rem" }}
-          >
-            {auth.status === "authenticated" && auth.user ? (
+          <div className="app-header__actions">
+            {isGuest ? null : auth.status === "authenticated" && auth.user ? (
               <>
+                {!/^\/sessions\/?$/i.test(location.pathname) && (
+                  <Link
+                    to={
+                      paths.sessionList +
+                      sessionFilterSearch(readSessionFilter(location.search))
+                    }
+                    className="btn btn--ghost"
+                  >
+                    Сессии
+                  </Link>
+                )}
                 <span
                   style={{
                     fontSize: "0.875rem",
@@ -67,16 +89,16 @@ function RootLayout() {
                     Войти по коду
                   </Link>
                 )}
-                {location.pathname !== paths.newSession && (
-                  <Link
-                    to={paths.newSession}
-                    state={isHomePage ? { appReturnTo: paths.home } : undefined}
-                    className="btn btn--primary"
-                    style={{ fontSize: "0.875rem" }}
-                  >
-                    Создать сессию
-                  </Link>
-                )}
+                {location.pathname !== paths.login &&
+                  location.pathname !== paths.register && (
+                    <Link
+                      to={authPath(paths.login, paths.sessionList)}
+                      className="btn btn--primary"
+                      style={{ fontSize: "0.875rem" }}
+                    >
+                      Вход ведущего
+                    </Link>
+                  )}
               </>
             )}
           </div>
@@ -90,6 +112,37 @@ function RootLayout() {
       )}
       <Outlet />
     </>
+  );
+}
+
+function LegacyAuth({ register = false }: { register?: boolean }) {
+  const [params] = useSearchParams();
+  return (
+    <Navigate
+      replace
+      to={authPath(
+        register ? paths.register : paths.login,
+        params.get("returnTo") ?? paths.sessionList,
+      )}
+    />
+  );
+}
+
+function LegacyRoom() {
+  const { sessionId } = useParams();
+  const [params] = useSearchParams();
+  if (!sessionId) return <Navigate replace to={paths.sessionList} />;
+  const destination =
+    params.get("view") === "summary"
+      ? paths.summary(sessionId)
+      : paths.session(sessionId);
+  return (
+    <Navigate
+      replace
+      to={
+        destination + sessionFilterSearch(readSessionFilter(params.toString()))
+      }
+    />
   );
 }
 
@@ -114,6 +167,11 @@ function RouteProblem({ missing = false }: { missing?: boolean }) {
 export const routes: RouteObject[] = [
   {
     element: <RootLayout />,
+    hydrateFallbackElement: (
+      <p role="status" className="page-container">
+        Загрузка…
+      </p>
+    ),
     errorElement: <RouteProblem />,
     children: [
       { index: true, element: <HomePage /> },
@@ -124,18 +182,30 @@ export const routes: RouteObject[] = [
         element: <RequireHost />,
         children: [
           { path: paths.newSession, element: <CreateSessionPage /> },
+          { path: paths.sessionList, element: <SessionsPage /> },
           {
-            path: "/sessions/:sessionId",
-            children: [
-              { index: true, element: <HostSessionPage /> },
-              {
-                path: "estimate",
-                element: <HostSessionPage view="estimate" />,
-              },
-              { path: "summary", element: <HostSessionPage view="summary" /> },
-            ],
+            path: "/sessions/:sessionId/:phase?",
+            lazy: async () => ({
+              Component: (await import("../pages/room-page")).HostSessionPage,
+            }),
           },
         ],
+      },
+      { path: paths.t1, element: <Navigate replace to={paths.home} /> },
+      { path: paths.t1Login, element: <LegacyAuth /> },
+      {
+        path: paths.t1Register,
+        element: <LegacyAuth register />,
+      },
+      {
+        path: "/rooms/:sessionId",
+        lazy: async () => ({
+          Component: (await import("../pages/room-page")).ParticipantRoomPage,
+        }),
+      },
+      {
+        path: "/t1/sessions/:sessionId",
+        element: <LegacyRoom />,
       },
       { path: "*", element: <RouteProblem missing /> },
     ],

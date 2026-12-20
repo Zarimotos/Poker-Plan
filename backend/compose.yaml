@@ -9,6 +9,7 @@
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=planning_poker;Username=planning_poker;Password=${PLANNING_POKER_DB_PASSWORD:-local_dev_password}"
       Database__ApplyMigrationsOnStartup: "true"
       Cors__AllowedOrigins__0: "${PLANNING_POKER_FRONTEND_ORIGIN:-http://localhost:5173}"
+      Csv__Delimiter: "${PLANNING_POKER_CSV_DELIMITER:-,}"
     ports:
       - "127.0.0.1:${PLANNING_POKER_API_PORT:-5168}:8080"
     volumes:

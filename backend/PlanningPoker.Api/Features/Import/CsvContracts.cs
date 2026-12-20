@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace PlanningPoker.Api.Features.Import;
 
 public record CsvRow(int RowNumber, string[] Values);
-public record CsvDocument(string[] Headers, List<CsvRow> Rows);
+public record CsvDocument(string[] Headers, List<CsvRow> Rows, char Delimiter = CsvOptions.DefaultDelimiter);
 public record ColumnMapping([property: JsonRequired] int ColumnIndex, string Role, string? AttributeName = null);
 public record MappingRequest(Guid PreviewId, List<ColumnMapping> Mapping);
 public record ConfirmImportRequest(Guid PreviewId);
@@ -19,6 +19,12 @@ public record CsvPreview(Guid PreviewId, int TotalRows, int ValidTasks, int Inva
 
 public sealed class CsvOptions
 {
+    public const char DefaultDelimiter = ',';
+
     public int MaxBytes { get; set; } = 2 * 1024 * 1024;
     public int MaxTasks { get; set; } = 200;
+    public char Delimiter { get; set; } = DefaultDelimiter;
+
+    public static bool IsValidDelimiter(char value) =>
+        value is not ('"' or '\uFEFF') && !char.IsControl(value) && !char.IsWhiteSpace(value) && !char.IsSurrogate(value);
 }

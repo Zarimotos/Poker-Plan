@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { http } from "../client/http";
+import { ApiError } from "../client/error";
 import { taskFields } from "../sessions/workflow";
 
 export const columnRoles = [
@@ -30,6 +31,8 @@ export const csvUploadSchema = z.object({
   previewId: z.uuid(),
   columns: z.array(z.object({ index: count, name: z.string() })),
   totalRows: count,
+  fileName: z.string().optional(),
+  delimiter: z.string().length(1).optional(),
 });
 const rowError = z.object({
   field: z.string(),
@@ -52,6 +55,29 @@ const previewSchema = z.object({
     }),
   ),
 });
+const draftSchema = csvUploadSchema
+  .extend({
+    fileName: z.string(),
+    delimiter: z.string().length(1),
+    mapping: z
+      .array(
+        z.object({
+          columnIndex: count,
+          role: z.enum(columnRoles),
+          attributeName: z
+            .string()
+            .nullish()
+            .transform((name) => name ?? undefined),
+        }),
+      )
+      .nullable(),
+    preview: previewSchema.nullable(),
+  })
+  .refine(
+    (draft) => !draft.preview || draft.preview.previewId === draft.previewId,
+  );
+
+export type ServerCsvDraft = z.infer<typeof draftSchema>;
 const confirmSchema = z.object({
   importedCount: count,
   alreadyImported: z.boolean().optional(),
@@ -64,6 +90,28 @@ export type CsvImportResult = z.infer<typeof confirmSchema>;
 const timeoutMs = Number(import.meta.env.VITE_CSV_TIMEOUT_MS || 45_000);
 
 export const csvApi = {
+  async read(
+    token: string,
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<ServerCsvDraft | null> {
+    try {
+      return await http.request(`/sessions/${id}/csv/preview`, {
+        token,
+        signal,
+        schema: draftSchema,
+        timeoutMs,
+      });
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        error.status === 404 &&
+        error.code === "CSV_DRAFT_NOT_FOUND"
+      )
+        return null;
+      throw error;
+    }
+  },
   upload(token: string, id: string, file: File) {
     const body = new FormData();
     body.append("file", file);

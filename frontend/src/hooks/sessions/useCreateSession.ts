@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { ApiError } from "../../api/client/error";
 import { sessionNameSchema, sessionsApi } from "../../api/sessions/sessions";
@@ -16,6 +16,7 @@ import {
 type CreationRequest = { name: string } | { retry: true };
 
 export function useCreateSession() {
+  const queryClient = useQueryClient();
   const { auth, runAsHost } = useAuthContext();
   const hostId = auth.status === "authenticated" ? auth.user?.id : undefined;
   const raw = useSyncExternalStore(subscribeToCreation, () =>
@@ -73,6 +74,9 @@ export function useCreateSession() {
           sessionsApi.create(token, name, key),
         );
         writeCreation(hostId, null);
+        void queryClient.invalidateQueries({
+          queryKey: ["host", hostId, "session-list"],
+        });
         return session;
       } catch (error) {
         if (

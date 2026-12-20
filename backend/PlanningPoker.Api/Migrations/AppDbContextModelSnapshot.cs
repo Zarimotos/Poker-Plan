@@ -22,6 +22,64 @@ namespace PlanningPoker.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("PlanningPoker.Api.Features.Collaboration.CollaborationState", b =>
+                {
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DataJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("InviteCode")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ShortCode")
+                        .HasColumnType("text");
+
+                    b.HasKey("SessionId");
+
+                    b.HasIndex("InviteCode")
+                        .IsUnique();
+
+                    b.HasIndex("ShortCode")
+                        .IsUnique();
+
+                    b.ToTable("Collaboration");
+                });
+
+            modelBuilder.Entity("PlanningPoker.Api.Features.Collaboration.GuestJoinAttempt", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ShortCode")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SessionId");
+
+                    b.ToTable("GuestJoinAttempts");
+                });
+
+            modelBuilder.Entity("PlanningPoker.Api.Features.Estimation.SessionHistory", b =>
+                {
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DataJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("SessionId");
+
+                    b.ToTable("History");
+                });
+
             modelBuilder.Entity("PlanningPoker.Api.Models.CsvImport", b =>
                 {
                     b.Property<Guid>("SessionId")
@@ -72,6 +130,9 @@ namespace PlanningPoker.Api.Migrations
 
                     b.Property<Guid?>("OwnerId")
                         .HasColumnType("uuid");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -153,6 +214,21 @@ namespace PlanningPoker.Api.Migrations
                     b.ToTable("Tasks");
                 });
 
+            modelBuilder.Entity("PlanningPoker.Api.Models.UsedRefreshToken", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.ToTable("UsedRefreshTokens");
+                });
+
             modelBuilder.Entity("PlanningPoker.Api.Models.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -177,6 +253,33 @@ namespace PlanningPoker.Api.Migrations
                         .IsUnique();
 
                     b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("PlanningPoker.Api.Features.Collaboration.CollaborationState", b =>
+                {
+                    b.HasOne("PlanningPoker.Api.Models.PokerSession", null)
+                        .WithOne()
+                        .HasForeignKey("PlanningPoker.Api.Features.Collaboration.CollaborationState", "SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PlanningPoker.Api.Features.Collaboration.GuestJoinAttempt", b =>
+                {
+                    b.HasOne("PlanningPoker.Api.Models.PokerSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PlanningPoker.Api.Features.Estimation.SessionHistory", b =>
+                {
+                    b.HasOne("PlanningPoker.Api.Models.PokerSession", null)
+                        .WithOne()
+                        .HasForeignKey("PlanningPoker.Api.Features.Estimation.SessionHistory", "SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PlanningPoker.Api.Models.CsvImport", b =>
