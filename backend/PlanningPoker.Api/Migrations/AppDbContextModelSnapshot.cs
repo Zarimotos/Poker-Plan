@@ -134,6 +134,9 @@ namespace PlanningPoker.Api.Migrations
                     b.Property<long>("Revision")
                         .HasColumnType("bigint");
 
+                    b.Property<char?>("StandardDelimiter")
+                        .HasColumnType("character(1)");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text");
@@ -163,6 +166,10 @@ namespace PlanningPoker.Api.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("CreationKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
                     b.Property<string>("Description")
                         .HasColumnType("text");
 
@@ -173,8 +180,14 @@ namespace PlanningPoker.Api.Migrations
                     b.Property<decimal?>("FinalStoryPoints")
                         .HasColumnType("numeric");
 
+                    b.Property<bool>("IsManual")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Notes")
                         .HasColumnType("text");
+
+                    b.Property<int>("OriginalPosition")
+                        .HasColumnType("integer");
 
                     b.Property<int>("Position")
                         .HasColumnType("integer");
@@ -200,10 +213,16 @@ namespace PlanningPoker.Api.Migrations
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("WasSkipped")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("YoutrackUrl")
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SessionId", "CreationKey")
+                        .IsUnique();
 
                     b.HasIndex("SessionId", "ExternalId")
                         .IsUnique();

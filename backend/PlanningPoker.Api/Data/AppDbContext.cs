@@ -41,6 +41,8 @@ public class AppDbContext : DbContext
             .HasForeignKey(task => task.SessionId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<SessionTask>().HasIndex(task => new { task.SessionId, task.ExternalId }).IsUnique();
         modelBuilder.Entity<SessionTask>().HasIndex(task => new { task.SessionId, task.Position }).IsUnique();
+        modelBuilder.Entity<SessionTask>().Property(task => task.CreationKey).HasMaxLength(128);
+        modelBuilder.Entity<SessionTask>().HasIndex(task => new { task.SessionId, task.CreationKey }).IsUnique();
         modelBuilder.Entity<SessionTask>().Property(task => task.AttributesJson).HasColumnType("jsonb");
         modelBuilder.Entity<SessionTask>().Property(task => task.SourceValuesJson).HasColumnType("jsonb");
         modelBuilder.Entity<CsvImport>().HasKey(import => import.SessionId);

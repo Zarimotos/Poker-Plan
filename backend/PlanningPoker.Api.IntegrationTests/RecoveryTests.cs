@@ -15,6 +15,41 @@ namespace PlanningPoker.Api.IntegrationTests;
 public class RecoveryTests(TestApiFactory factory) : IClassFixture<TestApiFactory>
 {
     [Fact]
+    public async Task ManagedQueueUpgrade_BackfillsExportOrderForExistingImports()
+    {
+        await using var isolated = new TestApiFactory();
+        await isolated.InitializeAsync();
+        try
+        {
+            using var owner = await ApiClient.Login(isolated);
+            var session = await ApiClient.CreateSession(owner);
+            var path = $"/api/v1/sessions/{session}";
+            await CsvImportTests.Import(owner, session);
+            using var scope = isolated.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var migrator = db.GetService<IMigrator>();
+            await migrator.MigrateAsync("AddInvitationsAndSessionHistory");
+            await migrator.MigrateAsync();
+            var original = await db.Tasks.AsNoTracking().Where(task => task.SessionId == session)
+                .OrderBy(task => task.OriginalPosition).ToListAsync();
+            Assert.Equal(new[] { 1, 2 }, original.Select(task => task.OriginalPosition));
+            Assert.All(original, task => Assert.False(task.IsManual));
+
+            var queue = await owner.GetFromJsonAsync<JsonElement>(path + "/tasks");
+            var order = original.Select(task => task.Id).Reverse().ToArray();
+            await ApiClient.ReadSuccess(owner.PutAsJsonAsync(path + "/tasks/order",
+                new { taskIds = order, expectedRevision = queue.GetProperty("revision").GetInt64() }));
+            await ApiClient.ReadSuccess(owner.PostAsync(path + "/start", null));
+            await ApiClient.ReadSuccess(owner.PostAsJsonAsync(path + $"/tasks/{order[0]}/estimate", new { storyPoints = 5 }));
+            await ApiClient.ReadSuccess(owner.PostAsJsonAsync(path + $"/tasks/{order[1]}/estimate", new { storyPoints = 0 }));
+            await ApiClient.ReadSuccess(owner.PostAsync(path + "/complete", null));
+            var exported = await owner.GetStringAsync(path + "/csv/export");
+            Assert.Equal("\"Key\",\"Title\",\"SP\"\r\n\"A\",\"First\",\"0\"\r\n\"B\",\"Second\",\"5\"\r\n", exported);
+        }
+        finally { await ((IAsyncLifetime)isolated).DisposeAsync(); }
+    }
+
+    [Fact]
     public async Task PreviewMigration_InvalidatesOnlyUnconfirmedMappedPreviews()
     {
         await using var isolated = new TestApiFactory();

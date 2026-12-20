@@ -19,7 +19,7 @@ internal static class CollaborationEndpoints
 {
     public sealed record JoinRequest(string? InviteCode, string DisplayName, Guid? JoinAttemptId = null, string? InviteToken = null);
     public sealed record PreviewInvitationRequest(string? InviteCode, string? InviteToken);
-    public sealed record OpenRoundRequest(Guid TaskId);
+    public sealed record OpenRoundRequest(Guid TaskId, long? ExpectedRevision = null);
     public sealed record CommentRequest(string Text);
 
     public static void MapCollaboration(this RouteGroupBuilder group)
@@ -163,9 +163,15 @@ internal static class CollaborationEndpoints
         var round = current is null ? null : room.Rounds.SingleOrDefault(candidate => candidate.TaskId == current.Id);
         var lastCompletedRound = room.Rounds.LastOrDefault(candidate => candidate.Phase == "FINALIZED");
         var isHost = RoomAccess.IsHost(session, principal);
-        var progress = await db.Tasks.Where(task => task.SessionId == sessionId).GroupBy(_ => 1)
-            .Select(tasks => new { totalTasks = tasks.Count(), estimatedTasks = tasks.Count(task => task.FinalStoryPoints != null) })
-            .SingleOrDefaultAsync(ct) ?? new { totalTasks = 0, estimatedTasks = 0 };
+        var currentId = current?.Id;
+        var tasks = await db.Tasks.Where(task => task.SessionId == sessionId).OrderBy(task => task.Position)
+            .Select(task => new
+            {
+                task.Id, task.ExternalId, task.Title, task.Position, task.IsManual, task.WasSkipped,
+                task.FinalStoryPoints,
+                status = TaskResponse.StatusFor(task.Id, task.FinalStoryPoints, currentId)
+            }).ToListAsync(ct);
+        var progress = new { totalTasks = tasks.Count, estimatedTasks = tasks.Count(task => task.FinalStoryPoints.HasValue) };
         var participants = room.Participants.Prepend(new Participant(session.OwnerId!.Value, session.HostName))
             .Select(person => new { person.Id, person.DisplayName, role = person.Id == session.OwnerId ? "HOST" : "PARTICIPANT",
                 hasVoted = round?.Votes.ContainsKey(person.Id) == true }).ToArray();
@@ -178,7 +184,8 @@ internal static class CollaborationEndpoints
             sessionId, session.Revision, sessionName = session.Name, status = session.Status,
             role = isHost ? "HOST" : "PARTICIPANT", participantId = actor,
             host = new { id = session.OwnerId, displayName = session.HostName },
-            progress,
+            progress, tasks,
+            queue = QueueAvailability.For(session.Status, progress.totalTasks, progress.estimatedTasks, isHost),
             currentTask = current is null ? null : TaskResponse.From(current, current.Id),
             canOpenRound = isHost && current is not null && round is null,
             lastCompletedRound = lastCompletedRound is null ? null : new
@@ -213,6 +220,7 @@ internal static class CollaborationEndpoints
         var current = session.Status == SessionStatus.IN_PROGRESS ? await CurrentTask(db, sessionId, ct) : null;
         if (current is null || current.Id != request.TaskId)
             throw new ApiException(409, "TASK_NOT_CURRENT", "Раунд можно открыть для текущей задачи.");
+        QueueManagement.CheckTurn(session, current, request.ExpectedRevision);
         var round = new Round(Guid.NewGuid(), current.Id, []);
         room.Rounds.Add(round);
         await Save(db, state, room, session, ct);
@@ -318,6 +326,15 @@ internal static class CollaborationEndpoints
         await tx.CommitAsync(ct);
         await changes.Publish(session);
         return Results.Ok(comment);
+    }
+
+    public static async Task DiscardRound(AppDbContext db, Guid sessionId, Guid taskId, CancellationToken ct)
+    {
+        var state = await db.Collaboration.FindAsync([sessionId], ct);
+        if (state is null) return;
+        var room = ReadRoom(state);
+        if (room.Rounds.RemoveAll(round => round.TaskId == taskId && round.Phase != "FINALIZED") > 0)
+            state.DataJson = JsonSerializer.Serialize(room);
     }
 
     public static async Task<bool> HasOpenRound(AppDbContext db, Guid sessionId, CancellationToken ct)

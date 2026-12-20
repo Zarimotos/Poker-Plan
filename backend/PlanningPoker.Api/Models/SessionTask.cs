@@ -15,6 +15,10 @@ public class SessionTask
     public string SourceValuesJson { get; set; } = "[]";
     public decimal? FinalStoryPoints { get; set; }
     public int Position { get; set; }
+    public int OriginalPosition { get; set; }
+    public bool IsManual { get; set; }
+    public bool WasSkipped { get; set; }
+    public string? CreationKey { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 }

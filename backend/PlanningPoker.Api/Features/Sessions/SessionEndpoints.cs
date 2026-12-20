@@ -102,7 +102,7 @@ public static class SessionEndpoints
         return Results.Created($"/api/v1/sessions/{session.Id}", session);
     }
 
-    private static string? ReadCreationKey(HttpRequest request)
+    internal static string? ReadCreationKey(HttpRequest request)
     {
         if (!request.Headers.TryGetValue("Idempotency-Key", out var values))
             return null;
