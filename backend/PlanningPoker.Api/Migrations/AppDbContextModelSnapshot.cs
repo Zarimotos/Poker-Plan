@@ -120,6 +120,18 @@ namespace PlanningPoker.Api.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
+                    b.Property<string>("HistoryErrorCode")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("HistoryPendingUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("HistoryRevision")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("HistoryVersion")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("HostName")
                         .IsRequired()
                         .HasColumnType("text");

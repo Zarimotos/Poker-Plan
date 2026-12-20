@@ -30,8 +30,10 @@ public record CsvPreview(Guid PreviewId, int TotalRows, int ValidTasks, int Inva
 public sealed class CsvOptions
 {
     public const char DefaultDelimiter = ',';
+    public const int DefaultTimeoutSeconds = 30;
 
     public int MaxBytes { get; set; } = 2 * 1024 * 1024;
+    public int TimeoutSeconds { get; set; } = DefaultTimeoutSeconds;
     public int MaxTasks { get; set; } = 200;
     public char Delimiter { get; set; } = DefaultDelimiter;
 

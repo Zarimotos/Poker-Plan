@@ -48,6 +48,13 @@ internal static class ApiClient
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
+    public static async Task<HttpResponseMessage> PutHistory(HttpClient client, string path, string csv)
+    {
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(csv), "file", "history.csv");
+        return await client.PutAsync(path, form);
+    }
+
     public static async Task AssertError(Task<HttpResponseMessage> request, HttpStatusCode expected, string code)
     {
         using var response = await request;

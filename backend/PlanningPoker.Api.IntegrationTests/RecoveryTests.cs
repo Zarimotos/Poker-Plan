@@ -25,6 +25,7 @@ public class RecoveryTests(TestApiFactory factory) : IClassFixture<TestApiFactor
             var session = await ApiClient.CreateSession(owner);
             var path = $"/api/v1/sessions/{session}";
             await CsvImportTests.Import(owner, session);
+            await ApiClient.ReadSuccess(ApiClient.PutHistory(owner, path + "/history", "id,title,storyPoints\nH1,Second,0.5"));
             using var scope = isolated.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var migrator = db.GetService<IMigrator>();
@@ -40,6 +41,9 @@ public class RecoveryTests(TestApiFactory factory) : IClassFixture<TestApiFactor
             await ApiClient.ReadSuccess(owner.PutAsJsonAsync(path + "/tasks/order",
                 new { taskIds = order, expectedRevision = queue.GetProperty("revision").GetInt64() }));
             await ApiClient.ReadSuccess(owner.PostAsync(path + "/start", null));
+            var matches = await owner.GetFromJsonAsync<JsonElement>(path + $"/tasks/{order[0]}/similar");
+            Assert.True(matches.GetProperty("historyVersion").GetInt64() > 0);
+            Assert.Equal("H1", Assert.Single(matches.GetProperty("items").EnumerateArray()).GetProperty("id").GetString());
             await ApiClient.ReadSuccess(owner.PostAsJsonAsync(path + $"/tasks/{order[0]}/estimate", new { storyPoints = 5 }));
             await ApiClient.ReadSuccess(owner.PostAsJsonAsync(path + $"/tasks/{order[1]}/estimate", new { storyPoints = 0 }));
             await ApiClient.ReadSuccess(owner.PostAsync(path + "/complete", null));

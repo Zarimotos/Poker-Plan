@@ -14,6 +14,14 @@ public class PokerSession
     public long Revision { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
     public char? StandardDelimiter { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public long HistoryVersion { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public long HistoryRevision { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTimeOffset? HistoryPendingUntil { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? HistoryErrorCode { get; set; }
 }
 
 public enum SessionStatus { CREATED, TASKS_IMPORTED, IN_PROGRESS, COMPLETED }

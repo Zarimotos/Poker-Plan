@@ -161,6 +161,11 @@ public static class EstimationEndpoints
             var invitation = await db.Collaboration.FindAsync([sessionId], ct);
             if (invitation is not null) invitation.ShortCode = null;
             SessionChanges.Advance(session);
+            if (session.HistoryPendingUntil.HasValue)
+            {
+                session.HistoryPendingUntil = null;
+                session.HistoryRevision = session.Revision;
+            }
             await db.SaveChangesAsync(ct);
         }
         await transaction.CommitAsync(ct);

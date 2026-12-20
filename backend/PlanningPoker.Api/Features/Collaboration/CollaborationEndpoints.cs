@@ -152,7 +152,7 @@ internal static class CollaborationEndpoints
         db.Collaboration.AsNoTracking().Where(state => shortCode ? state.ShortCode == code : state.InviteCode == code);
 
     private static async Task<IResult> Snapshot(Guid sessionId, ClaimsPrincipal principal,
-        AppDbContext db, CancellationToken ct)
+        AppDbContext db, TimeProvider clock, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
         var session = await ReadSession(db, sessionId, ct);
@@ -186,6 +186,7 @@ internal static class CollaborationEndpoints
             host = new { id = session.OwnerId, displayName = session.HostName },
             progress, tasks,
             queue = QueueAvailability.For(session.Status, progress.totalTasks, progress.estimatedTasks, isHost),
+            history = HistoryStatus.From(session, clock.GetUtcNow(), isHost),
             currentTask = current is null ? null : TaskResponse.From(current, current.Id),
             canOpenRound = isHost && current is not null && round is null,
             lastCompletedRound = lastCompletedRound is null ? null : new
