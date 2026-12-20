@@ -40,6 +40,7 @@ builder.Services.AddAuthorization(options => options.AddPolicy("HostAccount", po
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<SessionChanges>();
 builder.Services.AddScoped<SessionAccess>();
+builder.Services.AddScoped<HistoryUpdates>();
 builder.Services.AddOptions<CsvOptions>().BindConfiguration("Csv")
     .Validate(options => options.MaxBytes > 0 && options.MaxTasks > 0)
     .Validate(options => CsvOptions.IsValidDelimiter(options.Delimiter),
@@ -49,7 +50,7 @@ builder.Services.AddSingleton<CsvParser>();
 builder.Services.AddSingleton<CsvValidator>();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
-var csvTimeoutSeconds = builder.Configuration.GetValue("Csv:TimeoutSeconds", 30);
+var csvTimeoutSeconds = builder.Configuration.GetValue("Csv:TimeoutSeconds", CsvOptions.DefaultTimeoutSeconds);
 if (csvTimeoutSeconds <= 0) throw new InvalidOperationException("Csv:TimeoutSeconds должен быть положительным.");
 builder.Services.AddRequestTimeouts(options => options.AddPolicy("csv", new RequestTimeoutPolicy
 {

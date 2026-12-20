@@ -1,7 +1,9 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using PlanningPoker.Api.Data;
 using PlanningPoker.Api.Features.Collaboration;
+using PlanningPoker.Api.Features.Import;
 using PlanningPoker.Api.Features.Sessions;
 using PlanningPoker.Api.Infrastructure;
 using PlanningPoker.Api.Models;
@@ -9,6 +11,7 @@ using PlanningPoker.Api.Models;
 namespace PlanningPoker.Api.Features.Estimation;
 
 public record EstimateRequest(decimal? StoryPoints);
+public record TaskEstimateRequest(decimal? StoryPoints, long? ExpectedRevision = null);
 
 public static class EstimationEndpoints
 {
@@ -17,6 +20,7 @@ public static class EstimationEndpoints
     public static RouteGroupBuilder MapEstimationEndpoints(this RouteGroupBuilder group)
     {
         group.MapGet("/{sessionId:guid}/tasks", Queue);
+        group.MapQueueManagement();
         group.MapPost("/{sessionId:guid}/start", Start);
         group.MapPost("/{sessionId:guid}/complete", Complete);
         group.MapGet("/{sessionId:guid}/tasks/current", Current);
@@ -28,21 +32,35 @@ public static class EstimationEndpoints
     private static async Task<IResult> Queue(Guid sessionId, ClaimsPrincipal principal, SessionAccess access,
         AppDbContext db, CancellationToken ct)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
         var session = await access.RequireOwner(sessionId, principal, ct);
         var tasks = await LoadTasks(db, sessionId, ct);
-        return Results.Ok(new { totalTasks = tasks.Count, tasks = DescribeTasks(session.Status, tasks) });
+        var template = await TaskTemplate.Load(db, session, ct);
+        await tx.CommitAsync(ct);
+        var estimated = tasks.Count(task => task.FinalStoryPoints.HasValue);
+        return Results.Ok(new
+        {
+            session.Status, session.Revision, template,
+            queue = QueueAvailability.For(session.Status, tasks.Count, estimated, true),
+            totalTasks = tasks.Count, tasks = DescribeTasks(session.Status, tasks)
+        });
     }
 
     private static async Task<IResult> Start(Guid sessionId, ClaimsPrincipal principal, SessionAccess access,
-        AppDbContext db, SessionChanges changes, CancellationToken ct)
+        AppDbContext db, SessionChanges changes, IOptions<CsvOptions> options, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var session = await access.LockOwner(sessionId, principal, ct);
-        if (session.Status is not (SessionStatus.TASKS_IMPORTED or SessionStatus.IN_PROGRESS))
-            throw new ApiException(409, "INVALID_SESSION_STATE", "Начать оценку можно после импорта задач.");
-        var started = session.Status == SessionStatus.TASKS_IMPORTED;
+        if (session.Status == SessionStatus.COMPLETED)
+            throw new ApiException(409, "SESSION_COMPLETED", "Сессия уже завершена.");
+        var started = session.Status != SessionStatus.IN_PROGRESS;
         if (started)
         {
+            if (session.Status == SessionStatus.CREATED)
+            {
+                session.StandardDelimiter = options.Value.Delimiter;
+                await db.CsvImports.Where(item => item.SessionId == sessionId && !item.Confirmed).ExecuteDeleteAsync(ct);
+            }
             session.Status = SessionStatus.IN_PROGRESS;
             SessionChanges.Advance(session);
             await db.SaveChangesAsync(ct);
@@ -55,17 +73,20 @@ public static class EstimationEndpoints
     private static async Task<IResult> Current(Guid sessionId, ClaimsPrincipal principal, SessionAccess access,
         AppDbContext db, CancellationToken ct)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
         var session = await access.RequireOwner(sessionId, principal, ct);
         if (session.Status != SessionStatus.IN_PROGRESS)
             throw new ApiException(409, "SESSION_NOT_IN_PROGRESS", "Оценка ещё не начата или уже завершена.");
         var tasks = await LoadTasks(db, sessionId, ct);
+        await tx.CommitAsync(ct);
+        if (tasks.Count == 0) throw new ApiException(404, "EMPTY_QUEUE", "В сессии ещё нет задач.");
         var current = tasks.FirstOrDefault(task => task.FinalStoryPoints is null)
             ?? throw new ApiException(404, "NO_PENDING_TASKS", "Нет задач для оценки.");
-        return Results.Ok(new { task = TaskResponse.From(current, current.Id),
+        return Results.Ok(new { session.Revision, task = TaskResponse.From(current, current.Id),
             progress = new { current = current.Position, total = tasks.Count }, storyPointScale = StoryPointScale });
     }
 
-    private static async Task<IResult> Estimate(Guid sessionId, Guid taskId, EstimateRequest request,
+    private static async Task<IResult> Estimate(Guid sessionId, Guid taskId, TaskEstimateRequest request,
         ClaimsPrincipal principal, SessionAccess access, AppDbContext db, SessionChanges changes, CancellationToken ct)
     {
         // Serialize state changes for one session, including retries from multiple browser tabs.
@@ -88,6 +109,7 @@ public static class EstimationEndpoints
                 throw new ApiException(409, "INVALID_SESSION_STATE", "Сначала начните оценку сессии.");
             if (tasks.First(pending => pending.FinalStoryPoints is null).Id != taskId)
                 throw new ApiException(409, "TASK_NOT_CURRENT", "Подтвердите текущую задачу перед переходом к следующей.");
+            QueueManagement.CheckTurn(session, task, request.ExpectedRevision);
             if (await CollaborationEndpoints.HasOpenRound(db, sessionId, ct))
                 throw new ApiException(409, "ROUND_ACTIVE", "Подтвердите итог через открытый раунд.");
             task.FinalStoryPoints = request.StoryPoints;
@@ -98,7 +120,7 @@ public static class EstimationEndpoints
         await transaction.CommitAsync(ct);
         if (changed) await changes.Publish(session);
         var next = tasks.FirstOrDefault(item => item.FinalStoryPoints is null);
-        return Results.Ok(new { task = TaskResponse.From(task), nextTaskId = next?.Id, hasNextTask = next is not null });
+        return Results.Ok(new { session.Revision, task = TaskResponse.From(task), nextTaskId = next?.Id, hasNextTask = next is not null });
     }
 
     internal static async Task<IResult> Summary(Guid sessionId, ClaimsPrincipal principal,
@@ -113,8 +135,10 @@ public static class EstimationEndpoints
             throw new ApiException(409, "SESSION_NOT_COMPLETED", "Сводка доступна после завершения сессии.");
         var tasks = await LoadTasks(db, sessionId, ct);
         await transaction.CommitAsync(ct);
-        return Results.Ok(new { sessionId, sessionName = session.Name, session.Status,
-            totalTasks = tasks.Count, estimatedTasks = tasks.Count(task => task.FinalStoryPoints.HasValue),
+        var estimatedTasks = tasks.Count(task => task.FinalStoryPoints.HasValue);
+        return Results.Ok(new { sessionId, sessionName = session.Name, session.Status, session.Revision,
+            queue = QueueAvailability.For(session.Status, tasks.Count, estimatedTasks, RoomAccess.IsHost(session, principal)),
+            totalTasks = tasks.Count, estimatedTasks,
             totalStoryPoints = tasks.Sum(task => task.FinalStoryPoints ?? 0),
             agreement = (decimal?)null, averageVotingTime = (decimal?)null,
             tasks = DescribeTasks(session.Status, tasks) });
@@ -128,6 +152,8 @@ public static class EstimationEndpoints
         var completed = session.Status != SessionStatus.COMPLETED;
         if (completed)
         {
+            if (!await db.Tasks.AnyAsync(task => task.SessionId == sessionId, ct))
+                throw new ApiException(409, "EMPTY_QUEUE", "Добавьте и оцените хотя бы одну задачу.");
             if (session.Status != SessionStatus.IN_PROGRESS
                 || await db.Tasks.AnyAsync(task => task.SessionId == sessionId && task.FinalStoryPoints == null, ct))
                 throw new ApiException(409, "UNFINISHED_TASKS", "Завершите оценку всех задач перед завершением сессии.");
@@ -135,6 +161,11 @@ public static class EstimationEndpoints
             var invitation = await db.Collaboration.FindAsync([sessionId], ct);
             if (invitation is not null) invitation.ShortCode = null;
             SessionChanges.Advance(session);
+            if (session.HistoryPendingUntil.HasValue)
+            {
+                session.HistoryPendingUntil = null;
+                session.HistoryRevision = session.Revision;
+            }
             await db.SaveChangesAsync(ct);
         }
         await transaction.CommitAsync(ct);

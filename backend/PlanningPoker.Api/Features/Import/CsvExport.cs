@@ -7,11 +7,10 @@ namespace PlanningPoker.Api.Features.Import;
 
 internal static class CsvExport
 {
-    public static byte[] Write(CsvImport import, List<SessionTask> tasks)
+    public static byte[] Write(TaskTemplate template, List<SessionTask> tasks)
     {
-        var document = JsonSerializer.Deserialize<CsvDocument>(import.DocumentJson)!;
-        var mapping = JsonSerializer.Deserialize<List<ColumnMapping>>(import.MappingJson!)!;
-        var target = mapping.Single(column => column.Role == "FINAL_SP_TARGET").ColumnIndex;
+        var document = template.Document;
+        var target = template.PointsIndex;
         var content = new StringBuilder();
         WriteRow(content, document.Headers, document.Delimiter);
         var next = 0;
@@ -19,15 +18,20 @@ internal static class CsvExport
         foreach (var row in document.Rows)
         {
             // Confirmed tasks retain their source values and order, including across validator changes.
-            if (next < tasks.Count && row.Values.SequenceEqual(source[next], StringComparer.Ordinal))
+            if (next < tasks.Count && !tasks[next].IsManual && row.Values.SequenceEqual(source[next], StringComparer.Ordinal))
             {
                 row.Values[target] = tasks[next].FinalStoryPoints!.Value.ToString(CultureInfo.InvariantCulture);
                 next++;
             }
             WriteRow(content, row.Values, document.Delimiter);
         }
-        if (next != tasks.Count)
-            throw new InvalidOperationException("Не удалось сопоставить все импортированные задачи с исходным CSV.");
+        for (; next < tasks.Count; next++)
+        {
+            if (!tasks[next].IsManual)
+                throw new InvalidOperationException("Не удалось сопоставить все импортированные задачи с исходным CSV.");
+            source[next][target] = tasks[next].FinalStoryPoints!.Value.ToString(CultureInfo.InvariantCulture);
+            WriteRow(content, source[next], document.Delimiter);
+        }
         return Encoding.UTF8.GetBytes(content.ToString());
     }
 

@@ -16,6 +16,7 @@ using PlanningPoker.Api.Data;
 using PlanningPoker.Api.Features.Auth;
 using PlanningPoker.Api.Features.Import;
 using PlanningPoker.Api.Models;
+using static PlanningPoker.Api.IntegrationTests.ApiClient;
 
 namespace PlanningPoker.Api.IntegrationTests;
 
@@ -195,20 +196,7 @@ public class MvpSessionTests(TestApiFactory factory) : IClassFixture<TestApiFact
         kestrel.UseKestrel(0);
         using var kestrelClient = kestrel.CreateClient();
         using var socket = new ClientWebSocket();
-        var socketUri = new UriBuilder(kestrelClient.BaseAddress!)
-        {
-            Scheme = "ws",
-            Path = "/api/v1/hubs/sessions",
-            Query = $"access_token={Uri.EscapeDataString(token.Parameter!)}"
-        };
-        await socket.ConnectAsync(socketUri.Uri, timeout.Token);
-        await SendFrame(socket, new { protocol = "json", version = 1 }, timeout.Token);
-        Assert.False((await ReadFrame(socket, timeout.Token)).TryGetProperty("error", out _));
-        await SendFrame(socket, new { type = 1, invocationId = "1", target = "Subscribe", arguments = new[] { session } },
-            timeout.Token);
-        var subscription = await ReadFrame(socket, timeout.Token);
-        Assert.Equal("1", subscription.GetProperty("invocationId").GetString());
-        Assert.False(subscription.TryGetProperty("error", out _));
+        await Subscribe(socket, kestrelClient.BaseAddress!, token, session, timeout.Token);
         kestrelClient.DefaultRequestHeaders.Authorization = owner.DefaultRequestHeaders.Authorization;
         using var start = await kestrelClient.PostAsync(path + "/start", null);
         start.EnsureSuccessStatusCode();
@@ -295,6 +283,75 @@ public class MvpSessionTests(TestApiFactory factory) : IClassFixture<TestApiFact
         Assert.Equal(expected, page.GetProperty("items")[0].GetProperty("id").GetGuid());
     }
 
+    [Fact]
+    public async Task GuestReceivesQueueAndHistoryRevisionsOverWebSocket()
+    {
+        using var owner = await Login(factory);
+        var session = await CreateSession(owner);
+        var path = $"/api/v1/sessions/{session}";
+        await CsvImportTests.Import(owner, session);
+        using var guest = await Join(factory, owner, session);
+        var state = await guest.GetFromJsonAsync<JsonElement>(path + "/state");
+        var revision = state.GetProperty("revision").GetInt64();
+        await using var server = factory.WithWebHostBuilder(_ => { });
+        server.UseKestrel(0);
+        using var client = server.CreateClient();
+        client.DefaultRequestHeaders.Authorization = owner.DefaultRequestHeaders.Authorization;
+        using var socket = new ClientWebSocket();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await Subscribe(socket, client.BaseAddress!, guest.DefaultRequestHeaders.Authorization!, session, timeout.Token);
+
+        async Task ExpectChange()
+        {
+            var message = await ReadFrame(socket, timeout.Token);
+            Assert.Equal("SessionChanged", message.GetProperty("target").GetString());
+            var change = message.GetProperty("arguments")[0];
+            Assert.Equal(session, change.GetProperty("sessionId").GetGuid());
+            Assert.Equal(++revision, change.GetProperty("revision").GetInt64());
+        }
+
+        var added = await ReadSuccess(client.PostAsJsonAsync(path + "/tasks", new
+        {
+            fields = new[] { new { columnIndex = 0, value = "C" }, new { columnIndex = 1, value = "Third" } }
+        }));
+        await ExpectChange();
+        await ReadSuccess(client.PostAsync(path + "/start", null));
+        await ExpectChange();
+        var first = state.GetProperty("tasks")[0].GetProperty("id").GetGuid();
+        var second = state.GetProperty("tasks")[1].GetProperty("id").GetGuid();
+        var third = added.GetProperty("taskId").GetGuid();
+        await ReadSuccess(client.PutAsJsonAsync(path + "/tasks/order",
+            new { taskIds = new[] { third, second }, expectedRevision = revision }));
+        await ExpectChange();
+        await ReadSuccess(client.PostAsJsonAsync(path + $"/tasks/{first}/skip", new { expectedRevision = revision }));
+        await ExpectChange();
+        await ReadSuccess(PutHistory(client, path + "/history", "id,title,storyPoints\nH1,Third,3"));
+        await ExpectChange();
+        await ExpectChange();
+        var latest = await guest.GetFromJsonAsync<JsonElement>(path + "/state");
+        Assert.Equal(revision, latest.GetProperty("revision").GetInt64());
+        Assert.Equal(third, latest.GetProperty("currentTask").GetProperty("id").GetGuid());
+        Assert.Equal(revision, latest.GetProperty("history").GetProperty("version").GetInt64());
+    }
+
+    private static async Task Subscribe(ClientWebSocket socket, Uri address, AuthenticationHeaderValue token,
+        Guid session, CancellationToken ct)
+    {
+        var socketUri = new UriBuilder(address)
+        {
+            Scheme = "ws",
+            Path = "/api/v1/hubs/sessions",
+            Query = $"access_token={Uri.EscapeDataString(token.Parameter!)}"
+        };
+        await socket.ConnectAsync(socketUri.Uri, ct);
+        await SendFrame(socket, new { protocol = "json", version = 1 }, ct);
+        Assert.False((await ReadFrame(socket, ct)).TryGetProperty("error", out _));
+        await SendFrame(socket, new { type = 1, invocationId = "1", target = "Subscribe", arguments = new[] { session } }, ct);
+        var subscription = await ReadFrame(socket, ct);
+        Assert.Equal("1", subscription.GetProperty("invocationId").GetString());
+        Assert.False(subscription.TryGetProperty("error", out _));
+    }
+
     private static Task SendFrame(WebSocket socket, object message, CancellationToken ct) =>
         socket.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(message) + '\u001e')),
             WebSocketMessageType.Text, true, ct);
@@ -369,10 +426,4 @@ public class MvpSessionTests(TestApiFactory factory) : IClassFixture<TestApiFact
             after.GetProperty("items")[0].GetProperty("updatedAt").GetDateTimeOffset());
     }
 
-    private static async Task<HttpResponseMessage> PutHistory(HttpClient owner, string path, string csv)
-    {
-        using var form = new MultipartFormDataContent();
-        form.Add(new StringContent(csv), "file", "history.csv");
-        return await owner.PutAsync(path, form);
-    }
 }

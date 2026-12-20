@@ -45,12 +45,11 @@ public static class ImportEndpoints
         var session = await access.RequireOwner(sessionId, principal, ct);
         if (session.Status != SessionStatus.COMPLETED)
             throw new ApiException(409, "SESSION_NOT_COMPLETED", "Завершите сессию перед экспортом.");
-        var import = await db.CsvImports.AsNoTracking().SingleOrDefaultAsync(item => item.SessionId == sessionId && item.Confirmed, ct)
-            ?? throw new ApiException(404, "CSV_IMPORT_NOT_FOUND", "Для этой сессии нет импортированного CSV.");
+        var template = (await TaskTemplate.Load(db, session, ct))!;
         var tasks = await db.Tasks.AsNoTracking().Where(task => task.SessionId == sessionId)
-            .OrderBy(task => task.Position).ToListAsync(ct);
-        return Results.File(CsvExport.Write(import, tasks), "text/csv; charset=utf-8",
-            Path.GetFileNameWithoutExtension(import.FileName) + "-results.csv");
+            .OrderBy(task => task.OriginalPosition).ToListAsync(ct);
+        var name = template.FileName is null ? "planning-poker" : Path.GetFileNameWithoutExtension(template.FileName);
+        return Results.File(CsvExport.Write(template, tasks), "text/csv; charset=utf-8", name + "-results.csv");
     }
 
     private static IEnumerable<object> Columns(CsvDocument document) =>
@@ -59,7 +58,7 @@ public static class ImportEndpoints
     private static async Task<IResult> Upload(Guid sessionId, HttpRequest request, ClaimsPrincipal principal,
         SessionAccess access, AppDbContext db, CsvParser parser, CancellationToken ct)
     {
-        await access.RequireOwner(sessionId, principal, ct);
+        RequireNotImported(await access.RequireOwner(sessionId, principal, ct));
         if (!request.HasFormContentType) throw new ApiException(400, "FILE_REQUIRED", "Передайте CSV в multipart/form-data.");
         var form = await request.ReadFormAsync(ct);
         if (form.Files.Count != 1 || form.Files.GetFile("file") is not { } file)
@@ -123,20 +122,14 @@ public static class ImportEndpoints
         var session = await access.LockOwner(sessionId, principal, ct);
         var import = await RequirePreview(db, sessionId, request.PreviewId, ct);
         if (import.Confirmed)
-            return Results.Ok(new { importedCount = await db.Tasks.CountAsync(task => task.SessionId == sessionId, ct), alreadyImported = true });
+            return Results.Ok(new { importedCount = await db.Tasks.CountAsync(task => task.SessionId == sessionId && !task.IsManual, ct), alreadyImported = true });
         RequireNotImported(session);
         var preview = validator.Validate(import.PreviewId, JsonSerializer.Deserialize<CsvDocument>(import.DocumentJson)!,
             import.MappingJson is null ? null : JsonSerializer.Deserialize<List<ColumnMapping>>(import.MappingJson));
         if (preview.ValidTasks == 0) throw new ApiException(400, "NO_VALID_TASKS", "В файле нет корректных задач.");
         var now = DateTimeOffset.UtcNow;
-        var tasks = preview.Tasks.Where(task => task.IsValid).Select((task, index) => new SessionTask
-        {
-            Id = Guid.NewGuid(), SessionId = sessionId, ExternalId = task.ExternalId, Title = task.Title,
-            Description = task.Description, YoutrackUrl = task.YoutrackUrl, Priority = task.Priority,
-            Notes = task.Notes, Tags = task.Tags, AttributesJson = JsonSerializer.Serialize(task.Attributes),
-            SourceValuesJson = JsonSerializer.Serialize(task.SourceValues), Position = index + 1,
-            CreatedAt = now, UpdatedAt = now
-        }).ToList();
+        var tasks = preview.Tasks.Where(task => task.IsValid)
+            .Select((task, index) => task.ToSessionTask(sessionId, index + 1, now)).ToList();
         db.Tasks.AddRange(tasks);
         import.Confirmed = true;
         session.Status = SessionStatus.TASKS_IMPORTED;
@@ -150,7 +143,7 @@ public static class ImportEndpoints
     private static void RequireNotImported(PokerSession session)
     {
         if (session.Status != SessionStatus.CREATED)
-            throw new ApiException(409, "ALREADY_IMPORTED", "В сессию уже импортирован файл.");
+            throw new ApiException(409, "ALREADY_IMPORTED", "Шаблон сессии уже закреплён. Новый импорт недоступен.");
     }
 
     private static async Task<CsvImport> RequirePreview(AppDbContext db, Guid sessionId, Guid previewId, CancellationToken ct)

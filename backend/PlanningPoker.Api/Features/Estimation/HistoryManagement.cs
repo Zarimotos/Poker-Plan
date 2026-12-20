@@ -36,53 +36,59 @@ internal static class HistoryManagement
     private static async Task<IResult> Read(Guid sessionId, ClaimsPrincipal principal,
         SessionAccess access, AppDbContext db, CancellationToken ct)
     {
-        await access.RequireOwner(sessionId, principal, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+        var session = await access.RequireOwner(sessionId, principal, ct);
         var state = await db.History.AsNoTracking().SingleOrDefaultAsync(item => item.SessionId == sessionId, ct);
+        await tx.CommitAsync(ct);
         return state is null ? Results.NotFound(new ApiError("HISTORY_NOT_FOUND", "Историческая выборка отсутствует."))
-            : Results.Ok(Deserialize(state).Report);
+            : Report(Deserialize(state).Report, session);
     }
 
-    private static async Task<IResult> Replace(Guid sessionId, HttpRequest request, ClaimsPrincipal principal,
-        SessionAccess access, AppDbContext db, CsvParser parser, CancellationToken ct)
+    private static async Task<IResult> Replace(Guid sessionId, long? expectedVersion, HttpRequest request,
+        ClaimsPrincipal principal, HistoryUpdates updates, CsvParser parser, CancellationToken ct)
     {
-        RequireEditable(await access.RequireOwner(sessionId, principal, ct));
-        if (!request.HasFormContentType)
-            throw MissingFile();
-        var form = await request.ReadFormAsync(ct);
-        if (form.Files.Count != 1 || form.Files.GetFile("file") is not { } file)
-            throw MissingFile();
-        var document = await parser.Read(file, ct);
-        var dataset = Parse(Path.GetFileName(file.FileName), document);
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var session = await access.LockOwner(sessionId, principal, ct);
-        RequireEditable(session);
-        if (dataset.Tasks.Count == 0)
-            return Results.UnprocessableEntity(new { code = "HISTORY_NO_VALID_ROWS",
-                message = "В файле нет пригодных исторических задач.", report = dataset.Report });
-        var data = JsonSerializer.Serialize(dataset);
-        var existing = await db.History.FindAsync([sessionId], ct);
-        if (existing is null) db.History.Add(new SessionHistory { SessionId = sessionId, DataJson = data });
-        else existing.DataJson = data;
-        session.UpdatedAt = DateTimeOffset.UtcNow;
-        await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
-        return Results.Ok(dataset.Report);
-    }
-
-    private static async Task<IResult> Delete(Guid sessionId, ClaimsPrincipal principal,
-        SessionAccess access, AppDbContext db, CancellationToken ct)
-    {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var session = await access.LockOwner(sessionId, principal, ct);
-        RequireEditable(session);
-        var existing = await db.History.FindAsync([sessionId], ct);
-        if (existing is not null)
+        var attempt = await updates.Begin(sessionId, principal, expectedVersion, ct);
+        try
         {
-            db.History.Remove(existing);
-            session.UpdatedAt = DateTimeOffset.UtcNow;
-            await db.SaveChangesAsync(ct);
+            if (!request.HasFormContentType) throw MissingFile();
+            var form = await request.ReadFormAsync(ct);
+            if (form.Files.Count != 1 || form.Files.GetFile("file") is not { } file) throw MissingFile();
+            var document = await parser.Read(file, ct);
+            var dataset = Parse(Path.GetFileName(file.FileName), document);
+            if (dataset.Tasks.Count == 0)
+            {
+                await updates.Reject(sessionId, attempt, "HISTORY_NO_VALID_ROWS");
+                return Results.UnprocessableEntity(new { code = "HISTORY_NO_VALID_ROWS",
+                    message = "В файле нет пригодных исторических задач.", report = dataset.Report });
+            }
+
+            var session = await updates.Accept(sessionId, attempt, JsonSerializer.Serialize(dataset), ct);
+            return Report(dataset.Report, session);
         }
-        await tx.CommitAsync(ct);
+        catch (Exception error)
+        {
+            var code = error switch
+            {
+                ApiException api => api.Code,
+                OperationCanceledException => "HISTORY_UPDATE_CANCELLED",
+                BadHttpRequestException or InvalidDataException => "INVALID_REQUEST",
+                _ => "HISTORY_UPDATE_FAILED"
+            };
+            await updates.Reject(sessionId, attempt, code);
+            throw;
+        }
+    }
+
+    private static IResult Report(HistoryReport report, PokerSession session) => Results.Ok(new
+    {
+        report.FileName, report.TotalRows, report.AcceptedRows, report.RejectedRows, report.Errors,
+        version = session.HistoryVersion, session.Revision
+    });
+
+    private static async Task<IResult> Delete(Guid sessionId, long? expectedVersion, ClaimsPrincipal principal,
+        HistoryUpdates updates, CancellationToken ct)
+    {
+        await updates.Delete(sessionId, principal, expectedVersion, ct);
         return Results.NoContent();
     }
 
@@ -131,12 +137,6 @@ internal static class HistoryManagement
                 (Value("tags") ?? "").Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)));
         }
         return new(new HistoryReport(fileName, document.Rows.Count, tasks.Count, document.Rows.Count - tasks.Count, errors), tasks);
-    }
-
-    private static void RequireEditable(PokerSession session)
-    {
-        if (session.Status is not (SessionStatus.CREATED or SessionStatus.TASKS_IMPORTED))
-            throw new ApiException(409, "HISTORY_LOCKED", "Историю можно изменить до начала оценивания.");
     }
 
     private static ApiException MissingFile() => new(400, "FILE_REQUIRED", "Передайте один CSV-файл в поле file.");
