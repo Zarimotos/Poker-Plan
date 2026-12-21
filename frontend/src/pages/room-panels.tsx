@@ -1,7 +1,6 @@
 import {
   useHistory,
   useInvitation,
-  useRoomQueue,
   useRoomSummary,
   useSimilarTasks,
 } from "../hooks/collaboration/useRoomResources";
@@ -76,6 +75,51 @@ function Report({ report }: { report: HistoryReport }) {
 
 export function HistoryPanel({ room }: { room: RoomContract }) {
   const history = useHistory(room);
+  const state = room.snapshot?.history;
+  if (room.snapshot?.status === "IN_PROGRESS") {
+    const updating = history.isPending || state?.status === "updating";
+    return (
+      <section className="card similar-panel">
+        <h2>Исторические эталоны</h2>
+        {updating ? (
+          <p role="status">
+            Загружаем базу…
+            <progress />
+          </p>
+        ) : (
+          <>
+            {state?.status === "error" && (
+              <p role="alert" className="alert alert--error">
+                {state.version
+                  ? "Не удалось заменить базу. Сохранена предыдущая версия."
+                  : "Не удалось загрузить базу. Проверьте CSV."}
+              </p>
+            )}
+            {state?.status === "unavailable" && (
+              <p>Историческая выборка отсутствует.</p>
+            )}
+            {!!state?.version && room.snapshot.currentTask && (
+              <SimilarPanel room={room} />
+            )}
+          </>
+        )}
+        {room.role === "HOST" && (
+          <>
+            <Failure error={history.error} />
+            {history.rejectedReport && (
+              <Report report={history.rejectedReport} />
+            )}
+            <CsvFileInput
+              label={state?.version ? "Заменить базу…" : "Загрузить базу…"}
+              hint="Колонки id, title, storyPoints."
+              disabled={!history.canEdit}
+              onFile={history.replace}
+            />
+          </>
+        )}
+      </section>
+    );
+  }
   return (
     <section className="card">
       <h2>Историческая выборка</h2>
@@ -98,9 +142,8 @@ export function HistoryPanel({ room }: { room: RoomContract }) {
         Обновить отчёт
       </button>
       {history.isPending && <p role="status">Сохраняем историю…</p>}
-      {room.snapshot?.status === "IN_PROGRESS" ||
-      room.snapshot?.status === "COMPLETED" ? (
-        <p>Историческая выборка зафиксирована с началом оценки.</p>
+      {room.snapshot?.status === "COMPLETED" ? (
+        <p>Сессия завершена.</p>
       ) : (
         <>
           <p>
@@ -115,7 +158,7 @@ export function HistoryPanel({ room }: { room: RoomContract }) {
             disabled={!history.canEdit}
             onFile={history.replace}
           />
-          {history.report && (
+          {history.report && (state?.canDelete ?? true) && (
             <button
               type="button"
               className="btn btn--secondary"
@@ -142,12 +185,16 @@ function safeLink(value: string | null) {
   }
 }
 
-export function SimilarPanel({ room }: { room: RoomContract }) {
+function SimilarPanel({ room }: { room: RoomContract }) {
   const similar = useSimilarTasks(room);
   return (
-    <section className="similar-panel">
-      <h2>Исторические эталоны</h2>
-      {similar.isLoading && <p role="status">Ищем эталоны…</p>}
+    <section>
+      {similar.isLoading && (
+        <p role="status">
+          Подбираем похожие задачи…
+          <progress />
+        </p>
+      )}
       {similar.error && (
         <>
           <Failure error={similar.error} />
@@ -160,33 +207,38 @@ export function SimilarPanel({ room }: { room: RoomContract }) {
           </button>
         </>
       )}
-      {similar.data?.status === "unavailable" && (
+      {similar.data?.resultState === "unavailable" && (
         <p>Историческая выборка отсутствует.</p>
       )}
-      {similar.data?.status === "ready" && similar.data.items.length === 0 && (
-        <p>Совпадений нет.</p>
+      {(similar.data?.resultState === "empty" ||
+        (similar.data?.resultState === "error" &&
+          !similar.data.items.length)) && <p>Совпадений нет.</p>}
+      {similar.data?.resultState === "updating" && (
+        <p role="status">Загружаем базу…</p>
       )}
-      {similar.data?.status === "ready" && similar.data.items.length > 0 && (
-        <ul className="reference-list">
-          {similar.data.items.map((item) => {
-            const link = safeLink(item.url);
-            return (
-              <li key={item.id}>
-                <strong>
-                  {item.id} · {item.title}
-                </strong>{" "}
-                · {item.storyPoints} SP
-                {item.description && <p>{item.description}</p>}
-                {link && (
-                  <a href={link} target="_blank" rel="noreferrer">
-                    Открыть задачу
-                  </a>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      {similar.data &&
+        ["ready", "error"].includes(similar.data.resultState) &&
+        similar.data.items.length > 0 && (
+          <ul className="reference-list">
+            {similar.data.items.map((item) => {
+              const link = safeLink(item.url);
+              return (
+                <li key={item.id}>
+                  <strong>
+                    {item.id} · {item.title}
+                  </strong>{" "}
+                  · {item.storyPoints} SP
+                  {item.description && <p>{item.description}</p>}
+                  {link && (
+                    <a href={link} target="_blank" rel="noreferrer">
+                      Открыть задачу
+                    </a>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
     </section>
   );
 }
@@ -208,8 +260,22 @@ function TaskTable({ tasks }: { tasks: SessionTask[] }) {
             <tr key={task.id}>
               <td>{task.externalId}</td>
               <td>{task.title}</td>
-              <td>{task.status}</td>
-              <td>{task.finalStoryPoints ?? "—"}</td>
+              <td>
+                {task.status === "ESTIMATED"
+                  ? "Оценена"
+                  : task.status === "ESTIMATING"
+                    ? "Текущая"
+                    : "Ожидает"}
+              </td>
+              <td>
+                {task.finalStoryPoints === null ? (
+                  "—"
+                ) : (
+                  <span className="badge badge--pill">
+                    {task.finalStoryPoints} SP
+                  </span>
+                )}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -218,38 +284,23 @@ function TaskTable({ tasks }: { tasks: SessionTask[] }) {
   );
 }
 
-export function QueuePanel({ room }: { room: RoomContract }) {
-  const queue = useRoomQueue(room);
-  return (
-    <section className="card">
-      <h2>Очередь задач</h2>
-      {queue.isLoading && <p role="status">Загружаем очередь…</p>}
-      {queue.error && (
-        <>
-          <Failure error={queue.error} />
-          <button
-            type="button"
-            className="btn btn--secondary"
-            onClick={() => run(queue.refresh)}
-          >
-            Повторить
-          </button>
-        </>
-      )}
-      {queue.data && <TaskTable tasks={queue.data.tasks} />}
-    </section>
-  );
-}
-
-export function SummaryPanel({ room }: { room: RoomContract }) {
+export function SummaryPanel({
+  room,
+  embedded = false,
+}: {
+  room: RoomContract;
+  embedded?: boolean;
+}) {
   const summary = useRoomSummary(room, true);
   return (
-    <section className="card">
-      <h2>
-        {room.snapshot?.status === "COMPLETED"
-          ? "Итоги сессии"
-          : "Частичные итоги"}
-      </h2>
+    <section className={embedded ? "embedded-summary" : "card"}>
+      {!embedded && (
+        <h2>
+          {room.snapshot?.status === "COMPLETED"
+            ? "Итоги сессии"
+            : "Частичные итоги"}
+        </h2>
+      )}
       {!summary.allowed && <p>Сводка пока недоступна.</p>}
       {summary.isLoading && <p role="status">Загружаем сводку…</p>}
       {summary.error && (
@@ -274,6 +325,14 @@ export function SummaryPanel({ room }: { room: RoomContract }) {
             <span className="metric-card">
               Сумма <strong>{summary.data.totalStoryPoints}</strong> SP.
             </span>
+            {embedded && (
+              <span className="metric-card">
+                Осталось оценить{" "}
+                <strong>
+                  {summary.data.totalTasks - summary.data.estimatedTasks}
+                </strong>
+              </span>
+            )}
           </p>
           <TaskTable tasks={summary.data.tasks} />
         </>

@@ -18,7 +18,7 @@ export function LandingSections() {
           <span className="feature-pill__icon">
             <img src="/icons/file-text.svg" alt="" width={16} height={16} />
           </span>
-          <span>Импорт задач из CSV</span>
+          <span>Задачи вручную или из CSV</span>
         </div>
         <div className="feature-pill">
           <span className="feature-pill__icon">
@@ -50,10 +50,10 @@ export function LandingSections() {
           </div>
           <div className="step-card">
             <div className="step-card__num">2</div>
-            <h3 className="step-card__title">Загрузите задачи</h3>
+            <h3 className="step-card__title">Добавьте задачи</h3>
             <p className="step-card__text">
-              Загрузите CSV и назначьте колонки. Проверьте предпросмотр перед
-              импортом очереди.
+              Импортируйте CSV и назначьте колонки или начните без файла и
+              добавляйте задачи вручную.
             </p>
           </div>
           <div className="step-card">

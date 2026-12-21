@@ -96,11 +96,13 @@ export function useRoom(sessionId: string | undefined, role: RoomRole) {
     refetchInterval: (entry) =>
       entry.state.data === null || roomAccessLost(entry.state.error)
         ? false
-        : connection !== "connected" ||
-            entry.state.error ||
-            (entry.state.data?.revision ?? -1) < sync.wanted()
-          ? 15_000
-          : false,
+        : entry.state.data?.history?.status === "updating"
+          ? 2000
+          : connection !== "connected" ||
+              entry.state.error ||
+              (entry.state.data?.revision ?? -1) < sync.wanted()
+            ? 15_000
+            : false,
     queryFn: async ({ signal }) => {
       try {
         const incoming = await request((token, session) =>

@@ -79,3 +79,9 @@ Playwright использует установленный Edge и адрес `h
    ```
 
    Для установленного Chrome можно задать `$env:POKER_T1_BROWSER = 'chrome'`. Имена этих переменных сохранены для совместимости. Прогон создаёт тестовые аккаунты и сессии в выбранной базе. [CSV для приёмки](fixtures/acceptance/) · [Технический контракт API](../backend/MVP-API.md)
+
+## FE-03
+
+Для управляемых сессий нужен BE-03 (проверочная версия a12623d) с миграциями PostgreSQL. В лобби подтвердите разметку CSV или выберите «Начать без файла». Во втором случае добавьте первую задачу вручную. Ведущий открывает каждый раунд кнопкой. После последней оценки можно добавить задачу либо завершить сессию и скачать серверный CSV. Для истории используйте отдельное поле в блоке эталонов.
+
+[UX-03 v3](https://www.figma.com/design/DPZE7AwlDobN5ezzclXE7h/?node-id=494-5074) · [Форма](https://www.figma.com/design/DPZE7AwlDobN5ezzclXE7h/?node-id=494-7003) · [Итоги](https://www.figma.com/design/DPZE7AwlDobN5ezzclXE7h/?node-id=494-6766) · [Эталоны](https://www.figma.com/design/DPZE7AwlDobN5ezzclXE7h/?node-id=494-8413)

@@ -147,7 +147,8 @@ export function CreateSessionPage() {
             <li className="steps-list__item">
               <span className="steps-list__num">2</span>
               <span>
-                Загрузите задачи из CSV-файла и назначьте нужные колонки.
+                Импортируйте CSV или начните без файла и добавьте задачи
+                вручную.
               </span>
             </li>
             <li className="steps-list__item">

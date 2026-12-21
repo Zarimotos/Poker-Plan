@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { http } from "../client/http";
 import { sessionStatusSchema } from "../sessions/sessions";
-import { taskSchema } from "../sessions/workflow";
+import { availability, taskSchema } from "../sessions/workflow";
 
 export const revisionSchema = z.number().int().nonnegative();
 export const roleSchema = z.enum(["HOST", "PARTICIPANT"]);
@@ -22,6 +22,32 @@ export const roomSchema = z
       totalTasks: revisionSchema,
       estimatedTasks: revisionSchema,
     }),
+    queue: availability.optional(),
+    tasks: z
+      .array(
+        taskSchema.pick({
+          id: true,
+          externalId: true,
+          title: true,
+          position: true,
+          isManual: true,
+          wasSkipped: true,
+          finalStoryPoints: true,
+          status: true,
+        }),
+      )
+      .optional(),
+    history: z
+      .object({
+        status: z.enum(["unavailable", "updating", "ready", "error"]),
+        version: revisionSchema,
+        revision: revisionSchema,
+        errorCode: z.string().nullable(),
+        pendingUntil: z.string().nullable(),
+        canUpload: z.boolean(),
+        canDelete: z.boolean(),
+      })
+      .optional(),
     currentTask: taskSchema.nullable(),
     storyPointScale: z.array(z.number()).min(1),
     participants: z.array(
@@ -70,11 +96,11 @@ export const roomApi = {
       schema: roomSchema,
     });
   },
-  open(token: string, id: string, taskId: string) {
+  open(token: string, id: string, taskId: string, expectedRevision?: number) {
     return http.request(`/sessions/${id}/rounds`, {
       token,
       method: "POST",
-      body: { taskId },
+      body: { taskId, expectedRevision },
       schema: revision.extend({ roundId: z.uuid() }),
     });
   },

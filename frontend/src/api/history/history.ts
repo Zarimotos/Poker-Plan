@@ -4,6 +4,8 @@ import { http } from "../client/http";
 
 const count = z.number().int().nonnegative();
 const reportSchema = z.object({
+  version: count.optional(),
+  revision: count.optional(),
   fileName: z.string(),
   totalRows: count,
   acceptedRows: count,
@@ -18,6 +20,12 @@ const reportSchema = z.object({
   ),
 });
 const similarSchema = z.object({
+  taskId: z.uuid(),
+  revision: count,
+  historyVersion: count,
+  historyRevision: count,
+  errorCode: z.string().nullable(),
+  resultState: z.enum(["ready", "unavailable", "empty", "updating", "error"]),
   status: z.enum(["unavailable", "ready"]),
   items: z.array(
     z.object({
@@ -60,25 +68,40 @@ export const historyApi = {
       throw error;
     }
   },
-  replace(token: string, id: string, file: File) {
+  replace(token: string, id: string, file: File, version?: number) {
     const body = new FormData();
     body.set("file", file);
-    return http.request(`/sessions/${id}/history`, {
-      token,
-      method: "PUT",
-      body,
-      schema: reportSchema,
-      timeoutMs: Number(import.meta.env.VITE_CSV_TIMEOUT_MS || 45_000),
-    });
+    return http.request(
+      `/sessions/${id}/history${version === undefined ? "" : "?expectedVersion=" + version}`,
+      {
+        token,
+        method: "PUT",
+        body,
+        schema: reportSchema,
+        timeoutMs: Number(import.meta.env.VITE_CSV_TIMEOUT_MS || 45_000),
+      },
+    );
   },
-  remove(token: string, id: string) {
-    return http.request(`/sessions/${id}/history`, { token, method: "DELETE" });
+  remove(token: string, id: string, version?: number) {
+    return http.request(
+      `/sessions/${id}/history${version === undefined ? "" : "?expectedVersion=" + version}`,
+      { token, method: "DELETE" },
+    );
   },
-  similar(token: string, id: string, task: string, signal: AbortSignal) {
-    return http.request(`/sessions/${id}/tasks/${task}/similar?limit=5`, {
-      token,
-      signal,
-      schema: similarSchema,
-    });
+  similar(
+    token: string,
+    id: string,
+    task: string,
+    signal: AbortSignal,
+    version: number,
+  ) {
+    return http.request(
+      `/sessions/${id}/tasks/${task}/similar?limit=5&historyVersion=${version}`,
+      {
+        token,
+        signal,
+        schema: similarSchema,
+      },
+    );
   },
 };

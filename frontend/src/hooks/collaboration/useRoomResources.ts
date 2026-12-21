@@ -12,7 +12,8 @@ function checked<T>(room: RoomContract, action: () => Promise<T>) {
   return action().catch((error: unknown) => {
     if (
       roomAccessLost(error) ||
-      (error instanceof ApiError && error.code === "TASK_NOT_CURRENT")
+      (error instanceof ApiError &&
+        ["TASK_NOT_CURRENT", "HISTORY_CHANGED"].includes(error.code))
     ) {
       void room.refresh().catch(() => {});
     }
@@ -30,20 +31,44 @@ function requireAction(allowed: boolean) {
 }
 
 export function useSimilarTasks(room: RoomContract) {
-  const taskId = room.snapshot?.currentTask?.id;
+  const history = room.snapshot?.history;
+  const taskId =
+    history?.version && history.status !== "updating"
+      ? room.snapshot?.currentTask?.id
+      : undefined;
   const query = useQuery({
-    queryKey: [...room.key, "similar", taskId],
+    queryKey: [
+      ...room.key,
+      "similar",
+      taskId,
+      history?.version,
+      history?.revision,
+    ],
     enabled: !!taskId,
     queryFn: ({ signal }) =>
       checked(room, () =>
         room.request((token, id) => {
-          if (!taskId)
+          if (!taskId || !history)
             throw new ApiError(
               "client",
               "NO_CURRENT_TASK",
               "Нет текущей задачи.",
             );
-          return historyApi.similar(token, id, taskId, signal);
+          return historyApi
+            .similar(token, id, taskId, signal, history.version)
+            .then((result) => {
+              if (
+                result.taskId !== taskId ||
+                result.historyVersion !== history.version ||
+                result.historyRevision !== history.revision
+              )
+                throw new ApiError(
+                  "client",
+                  "HISTORY_CHANGED",
+                  "Эталоны изменились. Обновляем комнату.",
+                );
+              return result;
+            });
         }),
       ),
     retry: false,
@@ -58,7 +83,8 @@ export function useSimilarTasks(room: RoomContract) {
 
 export function useHistory(room: RoomContract) {
   const permitted = !!room.snapshot && room.role === "HOST";
-  const key = [...room.key, "history"];
+  const version = room.snapshot?.history?.version;
+  const key = [...room.key, "history", version];
   const client = useQueryClient();
   const query = useQuery({
     queryKey: key,
@@ -73,16 +99,18 @@ export function useHistory(room: RoomContract) {
     try {
       const report = await checked(room, () =>
         room.request(async (token, id) => {
-          if (file) return historyApi.replace(token, id, file);
-          await historyApi.remove(token, id);
+          if (file) return historyApi.replace(token, id, file, version);
+          await historyApi.remove(token, id, version);
           return null;
         }),
       );
       await client.cancelQueries({ queryKey: key, exact: true });
-      if (room.isActive()) client.setQueryData(key, report);
+      if (version !== undefined) await room.refresh();
+      else if (room.isActive()) client.setQueryData(key, report);
       else void client.invalidateQueries({ queryKey: key, exact: true });
       return report;
     } catch (error) {
+      if (version !== undefined) void room.refresh().catch(() => {});
       if (isOutcomeUncertain(error))
         await client.invalidateQueries({ queryKey: key, exact: true });
       if (error instanceof ApiError && error.code === "HISTORY_LOCKED")
@@ -133,7 +161,7 @@ export function useRoomQueue(room: RoomContract) {
     room.role === "HOST" &&
     room.snapshot.status !== "CREATED";
   const query = useQuery({
-    queryKey: [...room.key, "queue", room.snapshot?.progress.estimatedTasks],
+    queryKey: [...room.key, "queue", room.snapshot?.status],
     enabled,
     queryFn: ({ signal }) =>
       checked(room, () =>
@@ -153,12 +181,7 @@ export function useRoomSummary(room: RoomContract, active: boolean) {
   const allowed =
     !!snapshot && (room.role === "HOST" || snapshot.status === "COMPLETED");
   const query = useQuery({
-    queryKey: [
-      ...room.key,
-      "summary",
-      snapshot?.status,
-      snapshot?.progress.estimatedTasks,
-    ],
+    queryKey: [...room.key, "summary", snapshot?.status, snapshot?.revision],
     enabled: active && allowed,
     queryFn: ({ signal }) =>
       checked(room, () =>

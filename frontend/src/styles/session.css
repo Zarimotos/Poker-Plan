@@ -401,3 +401,79 @@ input[type="file"]::file-selector-button {
   font-size: 1.375rem;
   font-weight: 800;
 }
+
+.managed-dialog {
+  margin: auto;
+  width: min(42rem, 94vw);
+  max-height: 90vh;
+  overflow: auto;
+  color: inherit;
+}
+.managed-dialog::backdrop {
+  background: rgb(18 22 32 / 45%);
+}
+.task-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+  border: none;
+  margin: 1rem 0;
+  padding: 0;
+  min-width: 0;
+}
+.task-fields label,
+.managed-list li > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.task-fields textarea {
+  height: auto;
+  resize: vertical;
+}
+.move-task {
+  display: flex;
+  flex-shrink: 0;
+}
+.move-task .btn {
+  padding: 0.6rem;
+}
+.managed-list li {
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.similar-panel progress {
+  width: 100%;
+  accent-color: var(--primary);
+}
+
+.embedded-summary {
+  margin-block: 1.5rem;
+}
+.embedded-summary .metric-card:nth-child(2) {
+  order: -1;
+  background: #191c24;
+  color: white;
+}
+.embedded-summary .metric-card strong {
+  display: block;
+}
+.embedded-summary .metric-card:first-child strong {
+  display: inline;
+}
+.managed-dialog .room-actions {
+  justify-content: space-between;
+  margin-top: 1.25rem;
+}
+.task-fields .form-field:has(textarea) {
+  grid-column: 1/-1;
+}
+.similar-panel .reference-list {
+  padding: 0;
+  list-style: none;
+}
+.similar-panel .reference-list li {
+  padding: 1rem;
+  background: white;
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}

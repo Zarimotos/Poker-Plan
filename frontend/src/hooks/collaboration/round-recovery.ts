@@ -53,7 +53,9 @@ export function commandResolution(
     return "awaiting-revision";
   const command = pending.command;
   if (command.kind === "start")
-    return room.status === "TASKS_IMPORTED" ? "retry" : "resolved";
+    return room.status === "CREATED" || room.status === "TASKS_IMPORTED"
+      ? "retry"
+      : "resolved";
   if (command.kind === "complete")
     return room.status === "COMPLETED" ? "resolved" : "retry";
   if (

@@ -168,6 +168,14 @@ test("Host и два Participant проходят MVP от главной чер
     ).toBeVisible();
     await expect(host.getByText("PP-1", { exact: true })).toBeVisible();
 
+    await expect(queueFile).toHaveCount(0);
+    await addTask(host, "PP-4", "Сатурн телескоп", true);
+    for (const index of [1, 0]) {
+      await host.getByRole("button", { name: "PP-4 вверх" }).click();
+      await expect(host.locator(".managed-list li").nth(index)).toContainText(
+        "PP-4",
+      );
+    }
     const historyFile = host.getByLabel("Исторический CSV", { exact: true });
     await expect(historyFile).toBeEnabled();
     await historyFile.setInputFiles(fixture("history-invalid"));
@@ -197,6 +205,8 @@ test("Host и два Participant проходят MVP от главной чер
       host.getByText(/строк 4 · принято 3 · отклонено 1/),
     ).toBeVisible();
 
+    await host.getByRole("button", { name: "Удалить выборку" }).click();
+    await expect(historyFile).toBeEnabled();
     const invitation = host.waitForResponse((response) =>
       response.url().endsWith("/invitations"),
     );
@@ -285,6 +295,107 @@ test("Host и два Participant проходят MVP от главной чер
     await expect(
       second.getByRole("heading", { name: "Текущая задача" }),
     ).toBeVisible({ timeout: 25_000 });
+    await vote(first, "0");
+    await expect(
+      host.getByRole("button", { name: "Раскрыть голоса" }),
+    ).toBeEnabled();
+    await host.getByRole("button", { name: "Пропустить задачу" }).click();
+    await host.getByRole("button", { name: "Отмена" }).click();
+    await host.getByRole("button", { name: /Очередь задач/ }).click();
+    for (const id of ["PP-2", "PP-1"]) {
+      await host.getByRole("button", { name: id + " вверх" }).click();
+      await expect(host.locator(".managed-list li").nth(1)).toContainText(id);
+    }
+    await host.getByRole("button", { name: "Вернуться к оценке" }).click();
+    await expect(first.getByText(/Ваш голос/)).toContainText("0 SP");
+    await host
+      .getByLabel("Загрузить базу…")
+      .setInputFiles(fixture("history-unrelated"));
+    for (const actor of [host, first, second]) {
+      await expect(actor.getByText(/U-1 · Сатурн/)).toBeVisible();
+    }
+    await first.getByRole("button", { name: /Очередь задач/ }).click();
+    await expect(first.getByRole("dialog").getByRole("button")).toHaveCount(1);
+    await first.getByRole("button", { name: "Вернуться к оценке" }).click();
+    const live = host.getByLabel("Заменить базу…");
+    // Stream the CSV fixture to the real endpoint in two chunks. BE-03 publishes
+    // updating after the headers, before consuming the complete CSV.
+    let resume!: () => void;
+    const paused = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const update = "**/history?expectedVersion=*";
+    await host.route(
+      update,
+      async (route) => {
+        const request = route.request();
+        // Chromium omits file contents from intercepted multipart bodies.
+        const form = new FormData();
+        form.set(
+          "file",
+          new Blob([await readFile(fixture("history"), "utf8")], {
+            type: "text/csv",
+          }),
+          "history.csv",
+        );
+        const multipart = new Response(form);
+        const bytes = new Uint8Array(await multipart.arrayBuffer());
+        const headers = await request.allHeaders();
+        const options: RequestInit & { duplex: "half" } = {
+          method: "PUT",
+          duplex: "half",
+          headers: {
+            authorization: headers.authorization!,
+            "content-type": multipart.headers.get("content-type")!,
+          },
+          body: new ReadableStream({
+            async start(controller) {
+              controller.enqueue(bytes.subarray(0, 1));
+              await paused;
+              controller.enqueue(bytes.subarray(1));
+              controller.close();
+            },
+          }),
+        };
+        const response = await fetch(request.url(), options);
+        await route.fulfill({
+          status: response.status,
+          contentType: "application/json",
+          body: await response.text(),
+        });
+      },
+      { times: 1 },
+    );
+    await live.setInputFiles(fixture("history"));
+    try {
+      for (const actor of [host, first, second]) {
+        await expect(actor.getByText("Загружаем базу…")).toBeVisible();
+        await expect(actor.getByText(/U-1 · Сатурн/)).toHaveCount(0);
+      }
+      await expect(first.getByText(/Ваш голос/)).toContainText("0 SP");
+      await host.getByRole("button", { name: "Пропустить задачу" }).click();
+      await host
+        .getByRole("button", { name: "Пропустить", exact: true })
+        .click();
+      for (const actor of [host, first, second])
+        await expect(
+          actor.getByRole("heading", { name: /PP-1/ }),
+        ).toBeVisible();
+    } finally {
+      resume();
+    }
+    for (const actor of [host, first, second])
+      await expect(actor.getByText(/H-1 · Выгрузка/)).toBeVisible();
+    await host.getByRole("button", { name: "Открыть раунд" }).click();
+    await expect(host.getByLabel("Ваш выбор SP")).toBeEnabled();
+    await expect(live).toBeEnabled();
+    await live.setInputFiles(fixture("history-invalid"));
+    for (const actor of [host, first, second]) {
+      await expect(
+        actor.getByText(/Сохранена предыдущая версия/),
+      ).toBeVisible();
+      await expect(actor.getByText(/Ваш голос/)).toHaveCount(0);
+    }
     for (const page of [host, first, second]) {
       await expect(
         page.getByRole("heading", { name: "Исторические эталоны" }),
@@ -305,7 +416,26 @@ test("Host и два Participant проходят MVP от главной чер
     const zeroLoss = await loseResponse(first, "**/vote", "PUT");
     await vote(first, "0");
     expect(zeroLoss.status()).toBe(200);
+    const memberRead = first.waitForRequest(
+      (r) => r.method() === "GET" && r.url().endsWith("/state"),
+    );
     await first.reload();
+    const member = await memberRead;
+    const denied = await first.request.post(
+      member.url().replace(/state$/, "tasks"),
+      {
+        headers: {
+          authorization: (await member.headerValue("authorization"))!,
+        },
+        data: {
+          fields: [
+            { columnIndex: 0, value: "P" },
+            { columnIndex: 1, value: "Test" },
+          ],
+        },
+      },
+    );
+    expect(denied.status()).toBe(403);
     await expect(first.getByText(/Ваш голос/)).toContainText("Ваш голос 0 SP");
     await vote(second, "3");
     await vote(host, "2");
@@ -319,6 +449,9 @@ test("Host и два Participant проходят MVP от главной чер
     for (const page of [host, first, second]) {
       await expect(
         page.getByRole("heading", { name: "Раскрытые голоса" }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(/среднее 1,67, медиана 2, разброс 3/),
       ).toBeVisible();
       await expect(page.getByText("Участник по коду · 0 SP")).toBeVisible();
     }
@@ -384,13 +517,25 @@ test("Host и два Participant проходят MVP от главной чер
     await host
       .getByRole("button", { name: "Зафиксировать итоговый SP" })
       .click();
+    await expect(host.getByText("Пропускалась ранее")).toBeVisible();
+    await expect(
+      host.getByRole("button", { name: "Пропустить задачу" }),
+    ).toHaveCount(0);
+    await finishTask(host, "1");
+    await expect(
+      host.getByRole("heading", { name: "Все задачи оценены" }),
+    ).toBeVisible();
+    await addTask(host, "PP-5", "Продолжение", true);
+    await finishTask(host, "2");
     await host.getByRole("link", { name: "Перейти к итогам" }).click();
     await host.getByRole("button", { name: "Завершить сессию" }).click();
     for (const page of [host, first, second]) {
       await expect(
         page.getByRole("heading", { name: "Итоги сессии" }),
       ).toBeVisible();
-      await expect(page.getByText("Оценено 2 из 2. Сумма 8 SP.")).toBeVisible();
+      await expect(
+        page.getByText("Оценено 4 из 4. Сумма 11 SP."),
+      ).toBeVisible();
     }
 
     const freshGuest = await secondContext.newPage();
@@ -410,6 +555,8 @@ test("Host и два Participant проходят MVP от главной чер
       '"PP-1","Экспорт, формат CSV","Выгрузка отчёта, колонки и кавычки","8","экспорт;отчёт","13","ПроверкаДлинногоНеразрывногоЗначенияДляПодготовкиИОценкиЗадачВРазныхРазмеровОкнаБраузера"',
       '"PP-2","Квазикристалл «Рубин»","Квазикристалл рубин","0","","3",""',
       '"PP-3","","","8","","0",""',
+      '"PP-4","Сатурн телескоп","","1","","","Контекст"',
+      '"PP-5","Продолжение","","2","","","Контекст"',
       "",
     ]);
 
@@ -586,9 +733,120 @@ test("Лобби заменяет и удаляет историю до стар
     similar.getByText("Историческая выборка отсутствует."),
   ).toBeVisible();
   await expect(history).toHaveCount(0);
-  await expect(
-    page.getByText("Историческая выборка зафиксирована с началом оценки."),
-  ).toBeVisible();
+  await expect(page.getByLabel("Загрузить базу…")).toBeEnabled();
   await page.getByRole("button", { name: "Открыть раунд" }).click();
   await vote(page, "0.5");
+});
+
+async function addTask(
+  page: Page,
+  id: string,
+  title: string,
+  imported = false,
+) {
+  await page.getByRole("button", { name: /Добавить (первую )?задачу/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Добавить задачу" });
+  await dialog.getByLabel(/^ID/).fill(id);
+  await dialog.getByLabel(/^Название/).fill(title);
+  if (imported) {
+    await dialog.getByLabel("Контекст").fill("Контекст");
+    await expect(dialog.getByLabel("Итог")).toHaveCount(0);
+  } else await expect(dialog.getByRole("textbox")).toHaveCount(7);
+  await dialog.getByRole("button", { name: "Добавить задачу" }).click();
+  await expect(dialog).toHaveCount(0);
+}
+async function finishTask(page: Page, value: string) {
+  await page.getByRole("button", { name: "Открыть раунд" }).click();
+  await vote(page, value);
+  await page.getByRole("button", { name: "Раскрыть голоса" }).click();
+  await page
+    .getByRole("combobox", { name: "Итоговый SP", exact: true })
+    .selectOption(value);
+  await page.getByRole("button", { name: "Зафиксировать итоговый SP" }).click();
+}
+
+test("Старт без файла, ручная задача и стандартный экспорт", async ({
+  page,
+}) => {
+  await createHostSession(
+    page,
+    "Без файла",
+    "empty-" + Date.now() + "@example.test",
+    "test-host-password",
+  );
+  const start = page.getByRole("button", { name: "Начать без файла" });
+  await start.click();
+  await page.getByRole("button", { name: "Отмена" }).click();
+  await expect(page.getByLabel(/Файл CSV/)).toBeVisible();
+  await start.click();
+  const started = page.waitForRequest(
+    (r) => r.method() === "POST" && r.url().endsWith("/start"),
+  );
+  await page.getByRole("button", { name: "Начать оценивание" }).click();
+  await expect(page.getByText("Очередь пуста")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Завершить сессию" }),
+  ).toHaveCount(0);
+  const request = await started;
+  const headers = {
+    authorization: (await request.headerValue("authorization"))!,
+  };
+  const session = request.url().replace(/start$/, "");
+  const empty = await page.request.post(session + "complete", { headers });
+  expect(empty.status()).toBe(409);
+  expect((await empty.json()).code).toBe("EMPTY_QUEUE");
+  const blocked = await page.request.post(session + "csv/preview", {
+    headers,
+    multipart: {
+      file: {
+        name: "again.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from("id,title,storyPoints\nY,Task,"),
+      },
+    },
+  });
+  expect(blocked.status()).toBe(409);
+  expect((await blocked.json()).code).toBe("ALREADY_IMPORTED");
+  const created = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().endsWith("/tasks"),
+  );
+  await addTask(page, "X", "Первая");
+  const response = await created;
+  expect(response.status()).toBe(201);
+  const original = response.request();
+  expect(await original.headerValue("Idempotency-Key")).toBeTruthy();
+  const replay = await page.request.fetch(original);
+  expect(replay.status()).toBe(200);
+  expect((await replay.json()).taskId).toBe((await response.json()).taskId);
+  const { revision, taskId } = await response.json();
+  const last = await page.request.post(
+    original.url() + "/" + taskId + "/skip",
+    { headers, data: { expectedRevision: revision } },
+  );
+  expect(last.status()).toBe(409);
+  expect((await last.json()).code).toBe("LAST_PENDING_TASK");
+  const stale = await page.request.put(original.url() + "/order", {
+    headers: { authorization: (await original.headerValue("authorization"))! },
+    data: { taskIds: [], expectedRevision: 0 },
+  });
+  expect(stale.status()).toBe(409);
+  expect((await stale.json()).code).toBe("STALE_REVISION");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: /X/ })).toBeVisible();
+  await page.getByRole("button", { name: "Добавить задачу" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/^ID/).fill("X");
+  await dialog.getByLabel(/^Название/).fill("Дубль");
+  await dialog.getByRole("button", { name: "Добавить задачу" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("уже есть");
+  await dialog.getByRole("button", { name: "Отмена" }).click();
+  await finishTask(page, "0");
+  await page.getByRole("button", { name: "Завершить сессию" }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Скачать CSV" }).click();
+  expect(
+    (await readFile(await (await download).path(), "utf8")).trim(),
+  ).toEqual(
+    '"id","title","description","url","priority","notes","tags","storyPoints"\r\n"X","Первая","","","","","","0"',
+  );
 });
