@@ -1,0 +1,148 @@
+{
+  "date": "2026-12-20T09:04:16.992Z",
+  "commit": "5982a6233823f037603a388a4ca4c58c819710be",
+  "total": 27,
+  "passed": 27,
+  "failed": 0,
+  "results": [
+    {
+      "id": "UI-01",
+      "ok": true,
+      "detail": "landing has exactly one h1"
+    },
+    {
+      "id": "UI-02",
+      "ok": true,
+      "detail": "landing code input has accessible label"
+    },
+    {
+      "id": "UI-03",
+      "ok": true,
+      "detail": "landing create session CTA visible"
+    },
+    {
+      "id": "UI-04",
+      "ok": true,
+      "detail": "landing 1440 overflow scroll=1440/1440"
+    },
+    {
+      "id": "UI-05",
+      "ok": true,
+      "detail": "landing 390 overflow scroll=390/390 bad="
+    },
+    {
+      "id": "UI-06",
+      "ok": true,
+      "detail": "login password has accessible label"
+    },
+    {
+      "id": "UI-07",
+      "ok": true,
+      "detail": "login 390 overflow scroll=390/390 bad="
+    },
+    {
+      "id": "UI-08",
+      "ok": true,
+      "detail": "invalid invite UI status=404 alert=Приглашение не найдено."
+    },
+    {
+      "id": "UI-09",
+      "ok": true,
+      "detail": "join page code input has accessible label"
+    },
+    {
+      "id": "UI-10",
+      "ok": true,
+      "detail": "join 390 overflow scroll=390/390 bad="
+    },
+    {
+      "id": "UI-11",
+      "ok": true,
+      "detail": "host lobby lists imported tasks"
+    },
+    {
+      "id": "UI-12",
+      "ok": true,
+      "detail": "host lobby has no S3 queue-management controls"
+    },
+    {
+      "id": "UI-13",
+      "ok": true,
+      "detail": "host lobby has no comments UI"
+    },
+    {
+      "id": "UI-14",
+      "ok": true,
+      "detail": "host lobby 1440 overflow scroll=1440/1440"
+    },
+    {
+      "id": "UI-15",
+      "ok": true,
+      "detail": "estimate screen shows current task"
+    },
+    {
+      "id": "UI-16",
+      "ok": true,
+      "detail": "estimate screen shows similar tasks panel"
+    },
+    {
+      "id": "UI-17",
+      "ok": true,
+      "detail": "estimate screen has no S3 queue-management controls"
+    },
+    {
+      "id": "UI-18",
+      "ok": true,
+      "detail": "estimate screen exposes no comments UI despite API endpoint"
+    },
+    {
+      "id": "UI-19",
+      "ok": true,
+      "detail": "host active room 1440 overflow scroll=1440/1440"
+    },
+    {
+      "id": "UI-20",
+      "ok": true,
+      "detail": "host active room 390 overflow scroll=390/390 bad="
+    },
+    {
+      "id": "UI-21",
+      "ok": true,
+      "detail": "participant invitation preview status=200"
+    },
+    {
+      "id": "UI-22",
+      "ok": true,
+      "detail": "participant join status=200"
+    },
+    {
+      "id": "UI-23",
+      "ok": true,
+      "detail": "participant has no host-only queue/history controls"
+    },
+    {
+      "id": "UI-24",
+      "ok": true,
+      "detail": "participant room exposes no comments UI"
+    },
+    {
+      "id": "UI-25",
+      "ok": true,
+      "detail": "participant room 1440 overflow scroll=1440/1440"
+    },
+    {
+      "id": "UI-26",
+      "ok": true,
+      "detail": "participant room 390 overflow scroll=390/390 bad="
+    },
+    {
+      "id": "UI-27",
+      "ok": true,
+      "detail": "unexpected console/page errors=0; expected invalid-invite 404 messages=1"
+    }
+  ],
+  "errors": [
+    "public console: Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "note": "The single console 404 is the expected HTTP 404 from POST /sessions/join/preview for invalid invite ZZZ-ZZZ."
+}
