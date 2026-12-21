@@ -669,3 +669,39 @@ it("keeps CSV export errors and validates the server filename with a safe fallba
     "planning-poker.csv",
   );
 });
+
+it("отличает пустую активную комнату от исчерпанной и восстанавливает запуск без CSV", () => {
+  const queue = {
+    state: "empty" as const,
+    canImport: true,
+    canStart: true,
+    canAddTask: false,
+    canReorder: false,
+    canSkip: false,
+    canComplete: false,
+    canExport: false,
+  };
+  const lobby = { ...preparingRoom, queue };
+  const pending = { command: { kind: "start" as const } };
+  expect(roomActions(lobby, true).start).toBe(true);
+  expect(commandResolution(lobby, pending)).toBe("retry");
+  const empty = {
+    ...lobby,
+    status: "IN_PROGRESS" as const,
+    queue: { ...queue, canImport: false, canStart: false, canAddTask: true },
+  };
+  expect(commandResolution(empty, pending)).toBe("resolved");
+  expect(roomView(empty)).toBe("empty");
+  expect(roomActions(empty, true).complete).toBe(false);
+  const done = {
+    ...empty,
+    progress: { totalTasks: 1, estimatedTasks: 1 },
+    queue: { ...empty.queue, state: "exhausted" as const, canComplete: true },
+  };
+  expect(roomView(done)).toBe("all-estimated");
+  expect(roomActions(done, true).complete).toBe(true);
+  expect(roomActions(done, false).complete).toBe(false);
+  expect(roomActions({ ...done, role: "PARTICIPANT" }, true).complete).toBe(
+    false,
+  );
+});

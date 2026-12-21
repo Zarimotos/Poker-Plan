@@ -3,17 +3,8 @@ import { http } from "../client/http";
 import { ApiError } from "../client/error";
 import { taskFields } from "../sessions/workflow";
 
-export const columnRoles = [
-  "TASK_ID",
-  "TITLE",
-  "FINAL_SP_TARGET",
-  "DESCRIPTION",
-  "YOUTRACK_URL",
-  "PRIORITY",
-  "NOTES",
-  "TAGS",
-  "ATTRIBUTE",
-] as const;
+import { columnRoles } from "./roles";
+export { columnRoles };
 export const requiredColumnRoles = [
   "TASK_ID",
   "TITLE",

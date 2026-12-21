@@ -8,17 +8,13 @@ import type { RoomContract } from "../hooks/collaboration/useRoom";
 import { useRoomCommands } from "../hooks/collaboration/useRoomCommands";
 import type { roomView } from "../hooks/collaboration/room-state";
 import { Failure, run } from "./app-controls";
-import {
-  HistoryPanel,
-  InvitationPanel,
-  QueuePanel,
-  SimilarPanel,
-  SummaryPanel,
-} from "./room-panels";
+import { HistoryPanel, InvitationPanel, SummaryPanel } from "./room-panels";
 import { LobbyWorkflow } from "./host-workflow";
+import { QueuePanel } from "./managed-queue";
 import { TaskDetails } from "./task-details";
 
 const viewLabel: Record<ReturnType<typeof roomView>, string> = {
+  empty: "Ожидаем первую задачу",
   preparing: "Подготовка сессии",
   lobby: "Ожидаем начала",
   "waiting-round": "Ожидаем открытия раунда",
@@ -192,6 +188,7 @@ function SessionRoom({ role }: { role: RoomRole }) {
           {summary ? (
             <>
               <SummaryPanel room={room} />
+              {active && <QueuePanel room={room} />}
               {host &&
                 !completed &&
                 snapshot.progress.totalTasks > 0 &&
@@ -211,6 +208,7 @@ function SessionRoom({ role }: { role: RoomRole }) {
             <>
               {host && !active && (
                 <LobbyWorkflow
+                  key={snapshot.sessionId}
                   room={room}
                   commands={commands}
                   search={search}
@@ -226,13 +224,9 @@ function SessionRoom({ role }: { role: RoomRole }) {
                 )}
                 <aside className="room-sidebar">
                   <Participants snapshot={snapshot} />
-                  {host && active && (
-                    <>
-                      <InvitationPanel room={room} />
-                      <HistoryPanel room={room} />
-                      <QueuePanel room={room} />
-                    </>
-                  )}
+                  {active && <HistoryPanel room={room} />}
+                  {host && active && <InvitationPanel room={room} />}
+                  {!host && !active && <QueuePanel inline room={room} />}
                 </aside>
               </div>
             </>
@@ -304,8 +298,11 @@ function EstimateWorkflow({
             Задача {snapshot.progress.estimatedTasks + 1} из{" "}
             {snapshot.progress.totalTasks}
           </p>
+          {task.wasSkipped && (
+            <span className="badge badge--pill">Пропускалась ранее</span>
+          )}
           <TaskDetails task={task} />
-          <SimilarPanel room={room} />
+
           {!round && room.role === "HOST" && (
             <button
               type="button"
@@ -325,24 +322,50 @@ function EstimateWorkflow({
             />
           )}
         </>
+      ) : snapshot.progress.totalTasks === 0 ? (
+        <>
+          <h2>Очередь пуста</h2>
+          <p>
+            {room.role === "HOST"
+              ? "Добавьте первую задачу, чтобы открыть раунд."
+              : "Ожидаем, когда ведущий добавит задачу."}
+          </p>
+        </>
       ) : (
         <>
           <h2>Все задачи оценены</h2>
           {room.role === "HOST" ? (
-            <Link
-              className="btn btn--primary"
-              to={paths.summary(snapshot.sessionId) + search}
-              state={{
-                appReturnTo: paths.estimate(snapshot.sessionId) + search,
-              }}
-            >
-              Перейти к итогам
-            </Link>
+            <>
+              <p>
+                Добавьте задачу, чтобы продолжить оценивание, или завершите
+                сессию.
+              </p>
+              <SummaryPanel room={room} embedded />
+              <div className="room-actions">
+                <Link
+                  className="btn btn--ghost"
+                  to={paths.summary(snapshot.sessionId) + search}
+                  state={{
+                    appReturnTo: paths.estimate(snapshot.sessionId) + search,
+                  }}
+                >
+                  Перейти к итогам
+                </Link>
+                <button
+                  className="btn btn--primary"
+                  disabled={!commands.actions.complete}
+                  onClick={() => run(commands.complete)}
+                >
+                  Завершить сессию
+                </button>
+              </div>
+            </>
           ) : (
-            <p>Ожидаем завершения сессии ведущим.</p>
+            <p>Ожидаем решения ведущего.</p>
           )}
         </>
       )}
+      <QueuePanel room={room} key={snapshot.sessionId} />
     </article>
   );
 }
@@ -419,13 +442,7 @@ function Round({
               </li>
             ))}
           </ul>
-          {round.statistics && (
-            <p>
-              Голосов {round.statistics.voteCount}, минимум{" "}
-              {round.statistics.min}, максимум {round.statistics.max}, среднее{" "}
-              {round.statistics.average}
-            </p>
-          )}
+          <Statistics round={round} />
           {room.role === "PARTICIPANT" && (
             <p>Ожидаем итоговую оценку ведущего.</p>
           )}
@@ -536,5 +553,33 @@ function Diagnostics({
       <Failure error={error} showCode />
       {children}
     </details>
+  );
+}
+
+function Statistics({ round }: { round: NonNullable<RoomSnapshot["round"]> }) {
+  const values = round.votes?.map((v) => v.storyPoints).sort((a, b) => a - b);
+  if (!values?.length) return null;
+  const min = values[0]!,
+    max = values[values.length - 1]!;
+  const middle = Math.floor(values.length / 2);
+  const median =
+    (values[middle]! + values[Math.floor((values.length - 1) / 2)]!) / 2;
+  const average =
+    round.statistics?.average ??
+    values.reduce((sum, n) => sum + n, 0) / values.length;
+  const counts = new Map<number, number>();
+  for (const n of values) counts.set(n, (counts.get(n) ?? 0) + 1);
+  return (
+    <>
+      <p>
+        Голосов {values.length}, минимум {min}, максимум {max}, среднее{" "}
+        {average.toLocaleString("ru-RU", { maximumFractionDigits: 2 })}, медиана{" "}
+        {median}, разброс {max - min}
+      </p>
+      <p>
+        Распределение ·{" "}
+        {Array.from(counts, ([n, count]) => n + " SP × " + count).join(" · ")}
+      </p>
+    </>
   );
 }

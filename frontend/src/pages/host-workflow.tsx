@@ -1,50 +1,12 @@
 import { Link } from "react-router";
-import type { SessionTask } from "../api/sessions/workflow";
+import { useState } from "react";
 import { paths } from "../app/paths";
 import type { RoomContract } from "../hooks/collaboration/useRoom";
 import type { useRoomCommands } from "../hooks/collaboration/useRoomCommands";
-import { useRoomQueue } from "../hooks/collaboration/useRoomResources";
-import { Failure, run } from "./app-controls";
+import { Dialog, QueuePanel } from "./managed-queue";
+import { run } from "./app-controls";
 import { HistoryPanel, InvitationPanel } from "./room-panels";
 import { CsvPanel } from "./csv-panel";
-
-function Tasks({ tasks }: { tasks: SessionTask[] }) {
-  return (
-    <ol className="task-list">
-      {tasks.map((task, index) => (
-        <li key={task.id} className="task-list__item">
-          <div
-            style={{ display: "flex", alignItems: "center", gap: "0.625rem" }}
-          >
-            <span
-              style={{
-                fontSize: "0.75rem",
-                color: "var(--text-muted)",
-                fontFamily: "monospace",
-              }}
-            >
-              {index + 1}.
-            </span>
-            <span
-              style={{
-                fontFamily: "monospace",
-                fontWeight: 700,
-                color: "var(--primary)",
-                fontSize: "0.8125rem",
-              }}
-            >
-              {task.externalId}
-            </span>
-            <span>{task.title}</span>
-          </div>
-          <span className="badge badge--pill">
-            {task.finalStoryPoints ?? "—"} SP
-          </span>
-        </li>
-      ))}
-    </ol>
-  );
-}
 
 export function LobbyWorkflow({
   room,
@@ -56,7 +18,7 @@ export function LobbyWorkflow({
   search: string;
 }) {
   const snapshot = room.snapshot;
-  const queue = useRoomQueue(room);
+  const [confirm, setConfirm] = useState(false);
   if (!snapshot) return null;
   const { sessionId, status } = snapshot;
   return (
@@ -65,22 +27,7 @@ export function LobbyWorkflow({
         {status === "CREATED" ? (
           <CsvPanel sessionId={sessionId} afterImport={room.refresh} />
         ) : (
-          <section className="card">
-            <h2>Очередь задач</h2>
-            {queue.isLoading && <p role="status">Загружаем очередь…</p>}
-            {queue.error && (
-              <>
-                <Failure error={queue.error} />
-                <button
-                  className="btn btn--secondary"
-                  onClick={() => run(queue.refresh)}
-                >
-                  Обновить очередь
-                </button>
-              </>
-            )}
-            {queue.data && <Tasks tasks={queue.data.tasks} />}
-          </section>
+          <QueuePanel room={room} inline />
         )}
         <nav className="room-actions" aria-label="Действия сессии">
           <Link
@@ -90,6 +37,47 @@ export function LobbyWorkflow({
           >
             Посмотреть итоги
           </Link>
+          {status === "CREATED" && snapshot.queue?.canStart && (
+            <>
+              <button
+                className="btn btn--primary"
+                disabled={!commands.actions.start}
+                onClick={() => setConfirm(true)}
+              >
+                Начать без файла
+              </button>
+              {confirm && (
+                <Dialog
+                  title="Начать без файла?"
+                  close={() => setConfirm(false)}
+                >
+                  <p>
+                    Очередь будет пустой. Задачи нужно будет добавлять вручную.
+                    Импорт очереди станет недоступен. Результаты можно будет
+                    выгрузить в стандартном формате CSV.
+                  </p>
+                  <div className="room-actions">
+                    <button
+                      className="btn btn--secondary"
+                      onClick={() => setConfirm(false)}
+                    >
+                      Отмена
+                    </button>
+                    <button
+                      className="btn btn--primary"
+                      disabled={!commands.actions.start}
+                      onClick={() => {
+                        setConfirm(false);
+                        run(commands.start);
+                      }}
+                    >
+                      Начать оценивание
+                    </button>
+                  </div>
+                </Dialog>
+              )}
+            </>
+          )}
           {status === "TASKS_IMPORTED" && (
             <button
               type="button"

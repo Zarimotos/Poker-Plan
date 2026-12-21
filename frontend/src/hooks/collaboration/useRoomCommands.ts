@@ -26,7 +26,12 @@ const advanced = () =>
     "Команда относится к уже закрытому раунду или предыдущей задаче.",
   );
 
-async function dispatch(token: string, id: string, command: RoomCommand) {
+async function dispatch(
+  token: string,
+  id: string,
+  command: RoomCommand,
+  expectedRevision: number,
+) {
   switch (command.kind) {
     case "start":
       await workflowApi.start(token, id);
@@ -35,7 +40,8 @@ async function dispatch(token: string, id: string, command: RoomCommand) {
       await workflowApi.complete(token, id);
       return;
     case "open":
-      return (await roomApi.open(token, id, command.taskId)).revision;
+      return (await roomApi.open(token, id, command.taskId, expectedRevision))
+        .revision;
     case "vote":
       return (await roomApi.vote(token, id, command.roundId, command.points))
         .revision;
@@ -141,7 +147,7 @@ export function useRoomCommands(room: RoomContract) {
         let revision: number | undefined;
         try {
           revision = await room.request((token, id) =>
-            dispatch(token, id, command),
+            dispatch(token, id, command, current.revision),
           );
         } catch (error) {
           if (isOutcomeUncertain(error)) {

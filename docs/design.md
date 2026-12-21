@@ -2,7 +2,7 @@
 
 **Статус.** Макеты MVP для Desktop (1440 px) и кликабельный прототип готовы. Мобильная версия запланирована на следующие модули.
 
-- **Актуальная версия** — v2 от 04.12.2026
+- **Макеты** — [UX-03 v3 для управляемых сессий](https://www.figma.com/design/DPZE7AwlDobN5ezzclXE7h/?node-id=494-5074), для остальных сценариев v2 от 04.12.2026
 - **Страница в Figma** — `Planning Poker · MVP`. Исходные макеты v1 сохранены на отдельной странице.
 - **Контакт по изменениям** — Феслер Аркадий (дизайнер)
 - **Ссылки** — [оглавление макетов](https://www.figma.com/design/DPZE7AwlDobN5ezzclXE7h/?node-id=327-2), [все состояния](https://www.figma.com/design/DPZE7AwlDobN5ezzclXE7h/?node-id=327-180), [UI Kit](https://www.figma.com/design/DPZE7AwlDobN5ezzclXE7h/?node-id=328-2074), [как пройти прототип](https://www.figma.com/design/DPZE7AwlDobN5ezzclXE7h/?node-id=328-2346)
