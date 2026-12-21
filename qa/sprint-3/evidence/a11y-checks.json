@@ -1,0 +1,83 @@
+{
+  "date": "2026-12-20T09:05:26.554Z",
+  "commit": "5982a6233823f037603a388a4ca4c58c819710be",
+  "url": "http://localhost:5175/",
+  "note": "Computed styles captured 250ms after Tab so CSS transitions have finished.",
+  "tabSteps": [
+    {
+      "tag": "a",
+      "text": "Planning Poker",
+      "className": "app-brand",
+      "outlineStyle": "auto",
+      "outlineWidth": "1px",
+      "borderColor": "rgb(24, 24, 27)",
+      "boxShadow": "none"
+    },
+    {
+      "tag": "a",
+      "text": "Как это работает",
+      "className": "",
+      "outlineStyle": "auto",
+      "outlineWidth": "1px",
+      "borderColor": "rgb(82, 82, 91)",
+      "boxShadow": "none"
+    },
+    {
+      "tag": "a",
+      "text": "Подсказки из истории",
+      "className": "",
+      "outlineStyle": "auto",
+      "outlineWidth": "1px",
+      "borderColor": "rgb(82, 82, 91)",
+      "boxShadow": "none"
+    },
+    {
+      "tag": "a",
+      "text": "Обсуждение",
+      "className": "",
+      "outlineStyle": "auto",
+      "outlineWidth": "1px",
+      "borderColor": "rgb(82, 82, 91)",
+      "boxShadow": "none"
+    },
+    {
+      "tag": "a",
+      "text": "Войти по коду",
+      "className": "btn btn--ghost",
+      "outlineStyle": "none",
+      "outlineWidth": "3px",
+      "borderColor": "rgba(0, 0, 0, 0)",
+      "boxShadow": "rgb(23, 84, 187) 0px 0px 0px 3px"
+    },
+    {
+      "tag": "a",
+      "text": "Вход ведущего",
+      "className": "btn btn--primary",
+      "outlineStyle": "none",
+      "outlineWidth": "3px",
+      "borderColor": "rgba(0, 0, 0, 0)",
+      "boxShadow": "rgb(23, 84, 187) 0px 0px 0px 3px"
+    },
+    {
+      "tag": "a",
+      "text": "Создать сессию",
+      "className": "btn btn--primary btn--full",
+      "outlineStyle": "none",
+      "outlineWidth": "3px",
+      "borderColor": "rgba(0, 0, 0, 0)",
+      "boxShadow": "rgb(23, 84, 187) 0px 0px 0px 3px"
+    },
+    {
+      "tag": "input",
+      "text": "XXX-XXX",
+      "className": "join-inline__input",
+      "outlineStyle": "none",
+      "outlineWidth": "3px",
+      "borderColor": "rgb(23, 84, 187)",
+      "boxShadow": "rgba(23, 84, 187, 0.2) 0px 0px 0px 2px"
+    }
+  ],
+  "stepsWithVisibleIndicator": 8,
+  "totalSteps": 8,
+  "pass": true
+}
